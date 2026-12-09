@@ -1,0 +1,804 @@
+003D-SAKILA-EFT-G01, script Oracle consolidado del grupo G01
+Borramos los objetos del proyecto si ya existen
+
+PL/SQL procedure successfully completed.
+
+Estadísticas del esquema para que Oracle elija buenos planes
+
+PL/SQL procedure successfully completed.
+
+Tablas y secuencias nuevas
+
+Table created.
+
+
+Sequence created.
+
+
+Table created.
+
+
+PL/SQL procedure successfully completed.
+
+Fecha de corte
+
+Function created.
+
+Bloques anónimos de análisis: tipos compuestos, cursores y excepciones
+===== DIAGNÓSTICO DE PAGOS SIN ARRIENDO =====
+Pagos asociados a un arriendo : 16044
+Monto de esos pagos (USD)     : 67,406.56
+Pagos sin arriendo            : 5
+Monto sin trazabilidad (USD)  : 9.95
+Pagos en total                : 16049
+Monto total (USD)             : 67,416.51
+
+PL/SQL procedure successfully completed.
+
+===== RESPONSABILIDAD DE LOS CLIENTES =====
+Fecha de corte: 14/02/2006 15:16:03
+
+=== TIENDA 1 | Lethbridge, Canada ===
+Arriendos                : 7923
+Devueltos en plazo       : 4209
+Devueltos tarde          : 3622 (46.3% de los devueltos)
+Sin devolver al corte    : 92
+  devueltos el mismo día : 55
+  más del doble del plazo: 778
+
+=== TIENDA 2 | Woodridge, Australia ===
+Arriendos                : 8121
+Devueltos en plazo       : 4383
+Devueltos tarde          : 3647 (45.4% de los devueltos)
+Sin devolver al corte    : 91
+  devueltos el mismo día : 50
+  más del doble del plazo: 703
+
+=== AMBAS TIENDAS ===
+Arriendos                : 16044
+Devueltos en plazo       : 8592
+Devueltos tarde          : 7269 (45.8% de los devueltos)
+Sin devolver al corte    : 183
+  devueltos el mismo día : 105
+  más del doble del plazo: 1481
+
+PL/SQL procedure successfully completed.
+
+================================================================
+ COPIAS FUERA DE TIENDA Y RIESGO DE LA MULTA SIN TOPE
+ Fecha de corte: 14/02/2006 15:16:03
+================================================================
+
+=== TIENDA 1 | Lethbridge, Canada ===
+Responsable: Mike Hillyer
+Copias fuera de la tienda : 92
+  - vigentes al corte     : 92
+  - vencidas al corte     : 0
+Capital en riesgo (USD)   : 0.00
+Multa sin tope (USD)      : 0.00
+Casos con multa > valor   : 0
+
+=== TIENDA 2 | Woodridge, Australia ===
+Responsable: Jon Stephens
+  Vencida: copia 6 ACADEMY DINOSAUR, 171 días de atraso, banda PERDIDA
+  ALERTA: la multa (171 USD) ya es 8.1 veces el costo de la copia (20.99 USD)
+Copias fuera de la tienda : 91
+  - vigentes al corte     : 90
+  - vencidas al corte     : 1
+Capital en riesgo (USD)   : 20.99
+Multa sin tope (USD)      : 171.00
+Casos con multa > valor   : 1
+
+================================================================
+ CLASIFICACIÓN POR ANTIGÜEDAD DEL ATRASO
+================================================================
+BANDA          COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA
+VIGENTE           182   3,531.18       0.00  Sin acción, plazo no vencido
+RECUPERABLE         0       0.00       0.00  Recordatorio y cobro de multa
+DUDOSA              0       0.00       0.00  Contacto directo, último aviso
+PERDIDA             1      20.99     171.00  Facturar reposición al cliente
+INCOBRABLE          0       0.00       0.00  Castigar activo y bloquear cliente
+
+Bandas definidas: 5 | Capacidad del VARRAY: 5
+
+================================================================
+ RESUMEN GLOBAL
+================================================================
+Copias fuera de las tiendas : 183
+  vigentes al corte         : 182
+  vencidas al corte         : 1
+Capital en riesgo (USD)     : 20.99
+Multa sin tope (USD)        : 171.00
+Casos con multa > valor     : 1
+Sin tope, cada día extra aleja más al cliente de devolver la copia:
+la política de cobro trabaja en contra de recuperar el activo.
+
+PL/SQL procedure successfully completed.
+
+Análisis del modelo relacional (comentario)
+Especificaciones de los packages
+
+Package created.
+
+
+Package created.
+
+Funciones y procedimientos
+
+Function created.
+
+
+Procedure created.
+
+
+Function created.
+
+
+Procedure created.
+
+
+Function created.
+
+
+Function created.
+
+
+Function created.
+
+Bodies de los packages
+
+Package body created.
+
+
+Package body created.
+
+Triggers
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+
+Trigger created.
+
+Estado de los objetos: todos VALID y USER_ERRORS vacío
+
+OBJECT_NAME                                                                                                                      OBJECT_TYPE             STATUS
+-------------------------------------------------------------------------------------------------------------------------------- ----------------------- -------
+FN_CAPITAL_EN_RIESGO                                                                                                             FUNCTION                VALID
+FN_FECHA_CORTE                                                                                                                   FUNCTION                VALID
+FN_MULTA_CON_TOPE                                                                                                                FUNCTION                VALID
+FN_PORCENTAJE_EN_PLAZO                                                                                                           FUNCTION                VALID
+FN_PUEDE_ARRENDAR                                                                                                                FUNCTION                VALID
+FN_RENTABILIDAD_COPIA                                                                                                            FUNCTION                VALID
+PKG_COBRANZA_INVENTARIO                                                                                                          PACKAGE                 VALID
+PKG_RESPONSABILIDAD_CLIENTE                                                                                                      PACKAGE                 VALID
+PKG_COBRANZA_INVENTARIO                                                                                                          PACKAGE BODY            VALID
+PKG_RESPONSABILIDAD_CLIENTE                                                                                                      PACKAGE BODY            VALID
+SP_ACTUALIZA_MEDALLAS                                                                                                            PROCEDURE               VALID
+SP_MEDALLA_CLIENTE                                                                                                               PROCEDURE               VALID
+SEQ_AUDITORIA_SAKILA                                                                                                             SEQUENCE                VALID
+SEQ_PAYMENT_ID                                                                                                                   SEQUENCE                VALID
+AUDITORIA_SAKILA                                                                                                                 TABLE                   VALID
+CLIENTE_MEDALLA                                                                                                                  TABLE                   VALID
+TRG_AUDITA_PAYMENT                                                                                                               TRIGGER                 VALID
+TRG_AUDITA_RENTAL                                                                                                                TRIGGER                 VALID
+TRG_BLOQUEA_BORRADO_RENTAL                                                                                                       TRIGGER                 VALID
+TRG_TOPE_MULTA_DEVOLUCION                                                                                                        TRIGGER                 VALID
+TRG_VALIDA_ARRIENDO                                                                                                              TRIGGER                 VALID
+TRG_VALIDA_PAGO_RENTAL                                                                                                           TRIGGER                 VALID
+
+22 rows selected.
+
+
+no rows selected
+
+Demostración: FN_FECHA_CORTE
+
+FECHA_CORTE         SIN_DEVOLVER ARRENDADOS_EN_EL_CORTE
+------------------- ------------ ----------------------
+14/02/2006 15:16:03          183                    182
+
+Fecha de corte : 14/02/2006 15:16:03
+Sin devolver vigentes al corte: 182
+Sin devolver vencidos al corte: 1
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+Demostración: FN_PORCENTAJE_EN_PLAZO
+
+    MINIMO    MEDIANA     MAXIMO   CLIENTES
+---------- ---------- ---------- ----------
+      16.7       53.8       88.9        599
+
+
+CUSTOMER_ID CLIENTE                                                                                     PORCENTAJE_EN_PLAZO
+----------- ------------------------------------------------------------------------------------------- -------------------
+         97 ANNIE RUSSELL                                                                                              88.9
+        413 MARVIN YEE                                                                                                 85.7
+        568 ALBERTO HENNING                                                                                              85
+        188 MELANIE ARMSTRONG                                                                                          83.3
+        395 JOHNNY TURPIN                                                                                              78.9
+
+Tienda 1: 326 clientes, % en plazo promedio 53.6
+Tienda 2: 273 clientes, % en plazo promedio 55.1
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+Demostración: SP_MEDALLA_CLIENTE
+Sin proceso mensual, la medalla se calcula en el momento:
+  Cliente 1: PLATA
+  Cliente 2: PLATA
+  Cliente 3: BRONCE
+  Cliente 4: ORO
+  Cliente 5: BRONCE
+Con medalla guardada para el cliente 1, manda la guardada: ORO
+Cliente inexistente: ORA-20101: El cliente 99999 no existe.
+
+PL/SQL procedure successfully completed.
+
+
+CUSTOMER_ID MEDALLA    PORCENTAJE_EN_PLAZO
+----------- ---------- -------------------
+          1 ORO                       62.5
+
+
+Rollback complete.
+
+
+FILAS_TRAS_ROLLBACK
+-------------------
+                  0
+
+Demostración: FN_PUEDE_ARRENDAR
+
+RESPUESTA
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  CLIENTES
+----------
+ATRASO
+         1
+
+INACTIVO
+        15
+
+SI
+       583
+
+
+
+CUSTOMER_ID A
+----------- -
+RESPUESTA
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+         16 0
+INACTIVO
+
+        554 1
+ATRASO
+
+
+Cliente 3, medalla BRONCE, limite 5
+  Copias en casa: 0 -> SI
+  Copias en casa: 1 -> SI
+  Copias en casa: 2 -> SI
+  Copias en casa: 3 -> SI
+  Copias en casa: 4 -> SI
+  Copias en casa: 5 -> LIMITE
+Cliente inexistente: ORA-20102: El cliente 99999 no existe.
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+Demostración: SP_ACTUALIZA_MEDALLAS
+SP_ACTUALIZA_MEDALLAS: 599 clientes procesados.
+SP_ACTUALIZA_MEDALLAS: 599 clientes procesados.
+
+PL/SQL procedure successfully completed.
+
+
+MEDALLA      CLIENTES PORCENTAJE_PROMEDIO
+---------- ---------- -------------------
+ORO                78                69.6
+PLATA             347                56.6
+BRONCE            174                42.8
+
+
+Rollback complete.
+
+
+FILAS_TRAS_ROLLBACK
+-------------------
+                  0
+
+Demostración: PKG_RESPONSABILIDAD_CLIENTE
+
+CUSTOMER_ID PORCENTAJE_EN_PLAZO
+----------- -------------------
+MEDALLA
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+LIMITE_COPIAS
+-------------
+          1                62.5
+PLATA
+            6
+
+          2                51.9
+PLATA
+            6
+
+          3                30.8
+BRONCE
+            5
+
+          4                63.6
+ORO
+            8
+
+          5                48.6
+BRONCE
+            5
+
+
+
+MEDALLA
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  CLIENTES
+----------
+ORO
+        78
+
+BRONCE
+       174
+
+PLATA
+       347
+
+
+PROCESO MENSUAL DE RESPONSABILIDAD DEL CLIENTE
+Fecha de corte: 14/02/2006 15:16:03
+SP_ACTUALIZA_MEDALLAS: 599 clientes procesados.
+
+=== TIENDA 1 | Lethbridge, Canada ===
+Clientes: 326 | % en plazo promedio: 53.6
+Medallas vigentes:
+  ORO            33
+  PLATA         191
+  BRONCE        102
+  SIN DATOS       0
+Puede arrendar hoy:
+  SI            317
+  INACTIVO        8
+  ATRASO          1
+  LIMITE          0
+
+=== TIENDA 2 | Woodridge, Australia ===
+Clientes: 273 | % en plazo promedio: 55.1
+Medallas vigentes:
+  ORO            45
+  PLATA         156
+  BRONCE         72
+  SIN DATOS       0
+Puede arrendar hoy:
+  SI            266
+  INACTIVO        7
+  ATRASO          0
+  LIMITE          0
+
+PL/SQL procedure successfully completed.
+
+Miembro privado desde fuera del package: ORA-06550: line 1, column 72:
+PLS-00302: component 'FN_INDICE_AJUSTADO' must be declared
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+
+FILAS_TRAS_ROLLBACK
+-------------------
+                  0
+
+Demostración: funciones y PKG_COBRANZA_INVENTARIO
+
+ RENTAL_ID
+----------
+TITLE
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+MULTA_CON_TOPE
+--------------
+     14098
+ACADEMY DINOSAUR
+         20.99
+
+
+P1.3 Copias fuera: 183 | con multa: 1 | multa teórica: 20.99 USD
+
+PL/SQL procedure successfully completed.
+
+P1.4 ORA-20201: No existe la copia 999999
+
+PL/SQL procedure successfully completed.
+
+
+COPIAS_SIN_RECUPERAR BRECHA_USD
+-------------------- ----------
+                3331      35009
+
+
+INVENTORY_ID
+------------
+TITLE
+--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  STORE_ID RENTABILIDAD
+---------- ------------
+         157
+ARABIA DOGMA
+         2       -28.01
+
+        1415
+FEUD FROGMEN
+         2       -28.01
+
+        1217
+EARTH VISION
+         2       -28.01
+
+         885
+CRUELTY UNFORGIVEN
+         1       -28.01
+
+         747
+CLYDE THEORY
+         2       -28.01
+
+
+
+CAPITAL_EN_RIESGO
+-----------------
+            20.99
+
+COPIAS FUERA AL 14/02/2006 15:16:03
+
+=== TIENDA 1 ===
+BANDA        COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA
+VIGENTE          92   1,796.08       0.00  Sin acción, plazo no vencido
+RECUPERABLE       0       0.00       0.00  Recordatorio y cobro de multa
+DUDOSA            0       0.00       0.00  Contacto directo, último aviso
+PERDIDA           0       0.00       0.00  Facturar reposición al cliente
+INCOBRABLE        0       0.00       0.00  Castigar activo y bloquear cliente
+
+=== TIENDA 2 ===
+  Copia 6 | ACADEMY DINOSAUR | 171 días | PERDIDA
+BANDA        COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA
+VIGENTE          90   1,735.10       0.00  Sin acción, plazo no vencido
+RECUPERABLE       0       0.00       0.00  Recordatorio y cobro de multa
+DUDOSA            0       0.00       0.00  Contacto directo, último aviso
+PERDIDA           1      20.99      20.99  Facturar reposición al cliente
+INCOBRABLE        0       0.00       0.00  Castigar activo y bloquear cliente
+
+CAPITAL EN RIESGO TOTAL: 20.99 USD
+
+Call completed.
+
+
+=== TIENDA 1 ===
+BANDA        COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA
+VIGENTE          92   1,796.08       0.00  Sin acción, plazo no vencido
+RECUPERABLE       0       0.00       0.00  Recordatorio y cobro de multa
+DUDOSA            0       0.00       0.00  Contacto directo, último aviso
+PERDIDA           0       0.00       0.00  Facturar reposición al cliente
+INCOBRABLE        0       0.00       0.00  Castigar activo y bloquear cliente
+
+PL/SQL procedure successfully completed.
+
+
+=== RENTABILIDAD TIENDA 1 ===
+Copias en inventario: 2270
+Copias que aún no recuperan su costo: 1643
+Brecha por recuperar: 17,486.39 USD
+Películas sin copia en esta tienda: 241
+Películas sin copia en ninguna tienda: 42
+
+Call completed.
+
+
+=== RENTABILIDAD TIENDA 2 ===
+Copias en inventario: 2311
+Copias que aún no recuperan su costo: 1688
+Brecha por recuperar: 17,522.32 USD
+Películas sin copia en esta tienda: 238
+Películas sin copia en ninguna tienda: 42
+
+Call completed.
+
+SIMULACIÓN CON 1 DÍAS EXTRA DE PLAZO
+Arriendos devueltos analizados: 15861
+Devoluciones tarde: 7269 (45.8%) -> 5487 (34.6%)
+Atrasos evitados: 1782
+Multa cobrada: 20,192.00 USD -> 12,923.00 USD
+Multa que se deja de cobrar: 7,269.00 USD (10.8% del ingreso)
+
+SIMULACIÓN CON 2 DÍAS EXTRA DE PLAZO
+Arriendos devueltos analizados: 15861
+Devoluciones tarde: 7269 (45.8%) -> 3654 (23.0%)
+Atrasos evitados: 3615
+Multa cobrada: 20,192.00 USD -> 7,436.00 USD
+Multa que se deja de cobrar: 12,756.00 USD (18.9% del ingreso)
+
+SIMULACIÓN CON 3 DÍAS EXTRA DE PLAZO
+Arriendos devueltos analizados: 15861
+Devoluciones tarde: 7269 (45.8%) -> 2215 (14.0%)
+Atrasos evitados: 5054
+Multa cobrada: 20,192.00 USD -> 3,782.00 USD
+Multa que se deja de cobrar: 16,410.00 USD (24.3% del ingreso)
+
+
+PL/SQL procedure successfully completed.
+
+COPIAS FUERA AL 14/02/2006 15:16:03
+
+=== TIENDA 1 ===
+BANDA        COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA
+VIGENTE          92   1,796.08       0.00  Sin acción, plazo no vencido
+RECUPERABLE       0       0.00       0.00  Recordatorio y cobro de multa
+DUDOSA            0       0.00       0.00  Contacto directo, último aviso
+PERDIDA           0       0.00       0.00  Facturar reposición al cliente
+INCOBRABLE        0       0.00       0.00  Castigar activo y bloquear cliente
+
+=== TIENDA 2 ===
+  Copia 6 | ACADEMY DINOSAUR | 171 días | PERDIDA
+BANDA        COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA
+VIGENTE          90   1,735.10       0.00  Sin acción, plazo no vencido
+RECUPERABLE       0       0.00       0.00  Recordatorio y cobro de multa
+DUDOSA            0       0.00       0.00  Contacto directo, último aviso
+PERDIDA           1      20.99      20.99  Facturar reposición al cliente
+INCOBRABLE        0       0.00       0.00  Castigar activo y bloquear cliente
+
+CAPITAL EN RIESGO TOTAL: 20.99 USD
+
+=== RENTABILIDAD TIENDA 1 ===
+Copias en inventario: 2270
+Copias que aún no recuperan su costo: 1643
+Brecha por recuperar: 17,486.39 USD
+Películas sin copia en esta tienda: 241
+Películas sin copia en ninguna tienda: 42
+
+=== RENTABILIDAD TIENDA 2 ===
+Copias en inventario: 2311
+Copias que aún no recuperan su costo: 1688
+Brecha por recuperar: 17,522.32 USD
+Películas sin copia en esta tienda: 238
+Películas sin copia en ninguna tienda: 42
+
+PL/SQL procedure successfully completed.
+
+P4.7 ORA-20203: Los días extra deben ser 0 o más, se recibió: -1
+
+PL/SQL procedure successfully completed.
+
+P4.7 Miembro privado desde fuera del package: ORA-06550: line 1, column 52:
+PLS-00302: component 'FN_CLASIFICA_BANDA' must be declared
+
+PL/SQL procedure successfully completed.
+
+
+Rollback complete.
+
+Demostración: C1 TRG_VALIDA_PAGO_RENTAL
+Prueba 1 LOGRADO, pago rechazado: ORA-20301: El pago del cliente 1 no indica a qué arriendo corresponde
+ORA-06512: at "SAKILA_BDY1103.TRG_VALIDA_PAGO_RENTAL", line 2
+ORA-04088: error during execution
+of trigger 'SAKILA_BDY1103.TRG_VALIDA_PAGO_RENTAL'
+
+PL/SQL procedure successfully completed.
+
+Prueba 2 LOGRADO: entró el pago 16051 del arriendo 1
+
+PL/SQL procedure successfully completed.
+
+
+PAGOS_ANTES_DEL_ROLLBACK
+------------------------
+                   16050
+
+
+Rollback complete.
+
+
+PAGOS_DESPUES_DEL_ROLLBACK
+--------------------------
+                     16049
+
+Demostración: C4 TRG_BLOQUEA_BORRADO_RENTAL
+Prueba 1 LOGRADO, borrado rechazado: ORA-20304: No se pueden borrar arriendos: sus pagos quedarían sin arriendo (H2).
+ORA-06512: at "SAKILA_BDY1103.TRG_BLOQUEA_BORRADO_RENTAL", line 2
+ORA-04088: error
+ during execution of trigger 'SAKILA_BDY1103.TRG_BLOQUEA_BORRADO_RENTAL'
+
+PL/SQL procedure successfully completed.
+
+Prueba 2 LOGRADO, se rechazó aunque no había filas: ORA-20304: No se pueden borrar arriendos: sus pagos quedarían sin arriendo (H2).
+ORA-06512: at "SAKILA_BDY1103.TRG_BLOQUEA_BORRADO_RENTAL", line 2
+O
+RA-04088: error during execution of trigger 'SAKILA_BDY1103.TRG_BLOQUEA_BORRADO_RENTAL'
+
+PL/SQL procedure successfully completed.
+
+Prueba 3 LOGRADO: se actualizó el arriendo 1
+
+PL/SQL procedure successfully completed.
+
+
+ ARRIENDOS PAGOS_SIN_ARRIENDO
+---------- ------------------
+     16044                  5
+
+
+Rollback complete.
+
+Demostración: C5 TRG_AUDITA_RENTAL y TRG_AUDITA_PAYMENT
+
+LINEAS_ANTES
+------------
+           0
+
+Prueba 1: se actualizaron 3 arriendos con una sola orden
+
+PL/SQL procedure successfully completed.
+
+Prueba 2: se borró el pago 1
+
+PL/SQL procedure successfully completed.
+
+Prueba 3: C4 rechazó el borrado, así que no debe quedar línea
+
+PL/SQL procedure successfully completed.
+
+
+ID_AUDITORIA TABLA                          OPERACION  USUARIO
+------------ ------------------------------ ---------- --------------------------------------------------------------------------------------------------------------------------------
+FECHA
+-------------------
+           8 RENTAL                         UPDATE     SAKILA_BDY1103
+09/12/2026 01:07:29
+
+           9 PAYMENT                        DELETE     SAKILA_BDY1103
+09/12/2026 01:07:29
+
+
+
+Rollback complete.
+
+
+LINEAS_DESPUES      PAGOS
+-------------- ----------
+             0      16049
+
+Demostración: C3 TRG_VALIDA_ARRIENDO
+Prueba 1 LOGRADO: el cliente 1 arrendó la copia 1
+
+PL/SQL procedure successfully completed.
+
+Prueba 2 LOGRADO, arriendo rechazado: ORA-20303: El cliente 16 no puede arrendar: INACTIVO.
+ORA-06512: at "SAKILA_BDY1103.TRG_VALIDA_ARRIENDO", line 8
+ORA-04088: error during execution of trigger 'SAK
+ILA_BDY1103.TRG_VALIDA_ARRIENDO'
+
+PL/SQL procedure successfully completed.
+
+Prueba 3 LIMITACIÓN CONFIRMADA: ORA-04091: table SAKILA_BDY1103.RENTAL is mutating, trigger/function may not see it
+ORA-06512: at "SAKILA_BDY1103.FN_FECHA_CORTE", line 6
+ORA-06512: at "SAKILA_BDY1103.
+FN_PUEDE_ARRENDAR", line 4
+ORA-06512: at "SAKILA_BDY1103.TRG_VALIDA_ARRIENDO", line 5
+ORA-04088: error during execution of trigger 'SAKILA_BDY1103.TRG_VALIDA_ARRIENDO'
+
+PL/SQL procedure successfully completed.
+
+
+ ARRIENDOS LINEAS_AUDITORIA
+---------- ----------------
+     16045                1
+
+
+TABLA                          OPERACION
+------------------------------ ----------
+RENTAL                         INSERT
+
+
+Rollback complete.
+
+
+ ARRIENDOS LINEAS_AUDITORIA
+---------- ----------------
+     16044                0
+
+Demostración: C2 TRG_TOPE_MULTA_DEVOLUCION
+Prueba 1 LOGRADO: el arriendo 14098 tenía 171 días de atraso y se cobraron 20.99 USD, el costo de la copia
+
+PL/SQL procedure successfully completed.
+
+Prueba 2 LOGRADO: el arriendo 11496 volvió a tiempo y sigue con 1 pago (el original)
+
+PL/SQL procedure successfully completed.
+
+
+PAYMENT_ID CUSTOMER_ID  RENTAL_ID     AMOUNT FECHA_PAGO
+---------- ----------- ---------- ---------- ----------
+     16052         554      14098      20.99 14/02/2006
+
+
+TABLA                          OPERACION
+------------------------------ ----------
+PAYMENT                        INSERT
+RENTAL                         UPDATE
+RENTAL                         UPDATE
+
+
+Rollback complete.
+
+
+     PAGOS SIN_DEVOLVER LINEAS_AUDITORIA
+---------- ------------ ----------------
+     16049          183                0
+
+Consultas de evidencia: cifras H1 a H10
+
+     ORDEN HALLAZ DATO                                                               VALOR_ORACLE VALOR_PLAN ESTADO
+---------- ------ ------------------------------------------------------------------ ------------ ---------- -------
+         1 H1     Pagos con RENTAL_ID nulo                                                      5          5 OK
+         2 H1     Pagos totales                                                             16049      16049 OK
+         3 H2     FK_PAYMENT_RENTAL es ON DELETE SET NULL (1 = si)                              1          1 OK
+         4 H3     Dias promedio que se retiene una pelicula                                     5          5 OK
+         5 H3     % devoluciones tarde con plazo de 3 dias                                   66.9       66.9 OK
+         6 H3     % devoluciones tarde con plazo de 7 dias                                   23.3       23.3 OK
+         7 H3     % devoluciones tarde en total                                              45.8       45.8 OK
+         8 H4     Multa cobrada USD (monto sobre la tarifa)                                 20192      20192 OK
+         9 H4     Ingreso total USD                                                         67417      67417 OK
+        10 H4     % del ingreso que es multa                                                   30         30 OK
+        11 H4     Pagos que no siguen tarifa + 1 USD por dia de calendario de atraso            0          0 OK
+        12 H5     Clientes que arrendaron con otra copia vencida en casa                      490        490 OK
+        13 H5     Arriendos hechos con otra copia vencida en casa                            1709       1709 OK
+        14 H6     Clientes inactivos                                                           15         15 OK
+        15 H6     Arriendos de clientes inactivos                                             404        404 OK
+        16 H7     Copias que aun no recuperan su costo de reposicion                         3331       3331 OK
+        17 H7     Copias en inventario                                                       4581       4581 OK
+        18 H7     Brecha por recuperar USD                                                  35009      35009 OK
+        19 H8     Peliculas sin ninguna copia en inventario                                    42         42 OK
+        20 H8     Peliculas en catalogo                                                      1000       1000 OK
+        21 H9     Copias sin devolver cuya multa supera su costo                                1          1 OK
+        22 H9     Dias de atraso de esa copia                                                 171        171 OK
+        23 H9     Costo de reposicion de esa copia USD                                      20.99      20.99 OK
+        24 H10    Tablas de Sakila con LAST_UPDATE                                             15         15 OK
+        25 H10    Columnas de Sakila que guardan usuario u operacion                            0          0 OK
+        26 P1     Fecha de corte = ultimo arriendo exacto (AAAAMMDDHH24MISS)           2.0060E+13 2.0060E+13 OK
+        27 P1     Arriendos sin devolver                                                      183        183 OK
+        28 P1     Sin devolver arrendados en el ultimo instante del dataset                   182        182 OK
+        29 P1     Fuga real: sin devolver y vencidos a la fecha de corte                        1          1 OK
+        30 P1     Arriendos con exactamente un pago                                         16044      16044 OK
+        31 P1     Tarifa ya pagada por los arriendos sin devolver USD                      518.17     518.17 OK
+        32 RIESGO PAYMENT_SEQUENCE de Sakila choca con PAYMENT_ID cargados (1 = si)             1          1 OK
+        33 RIESGO RENTAL_SEQUENCE de Sakila choca con RENTAL_ID cargados (1 = si)               1          1 OK
+
+33 rows selected.
+

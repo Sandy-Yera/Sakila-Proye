@@ -1,0 +1,91 @@
+Bloques anónimos de análisis: tipos compuestos, cursores y excepciones
+===== DIAGNÓSTICO DE PAGOS SIN ARRIENDO =====
+Pagos asociados a un arriendo : 16044
+Monto de esos pagos (USD)     : 67,406.56
+Pagos sin arriendo            : 5
+Monto sin trazabilidad (USD)  : 9.95
+Pagos en total                : 16049
+Monto total (USD)             : 67,416.51
+
+PL/SQL procedure successfully completed.
+
+===== RESPONSABILIDAD DE LOS CLIENTES =====
+Fecha de corte: 14/02/2006 15:16:03
+
+=== TIENDA 1 | Lethbridge, Canada ===
+Arriendos               : 7923
+Devueltos en plazo      : 4209
+Devueltos tarde         : 3622 (46.3% de los devueltos)
+Sin devolver al corte   : 92
+  devueltos el mismo día: 55
+  más del doble del plazo: 778
+
+=== TIENDA 2 | Woodridge, Australia ===
+Arriendos               : 8121
+Devueltos en plazo      : 4383
+Devueltos tarde         : 3647 (45.4% de los devueltos)
+Sin devolver al corte   : 91
+  devueltos el mismo día: 50
+  más del doble del plazo: 703
+
+=== AMBAS TIENDAS ===
+Arriendos               : 16044
+Devueltos en plazo      : 8592
+Devueltos tarde         : 7269 (45.8% de los devueltos)
+Sin devolver al corte   : 183
+  devueltos el mismo día: 105
+  más del doble del plazo: 1481
+
+PL/SQL procedure successfully completed.
+
+================================================================
+ COPIAS FUERA DE TIENDA Y RIESGO DE LA MULTA SIN TOPE
+ Fecha de corte: 14/02/2006 15:16:03
+================================================================
+
+=== TIENDA 1 | Lethbridge, Canada ===
+Responsable: Mike Hillyer
+Copias fuera de la tienda : 92
+  - vigentes al corte     : 92
+  - vencidas al corte     : 0
+Capital en riesgo (USD)   : 0.00
+Multa sin tope (USD)      : 0.00
+Casos con multa > valor   : 0
+
+=== TIENDA 2 | Woodridge, Australia ===
+Responsable: Jon Stephens
+  Vencida: copia 6 ACADEMY DINOSAUR, 171 días de atraso, banda PERDIDA
+  ALERTA: la multa (171 USD) ya es 8.1 veces el costo de la copia (20.99 USD)
+Copias fuera de la tienda : 91
+  - vigentes al corte     : 90
+  - vencidas al corte     : 1
+Capital en riesgo (USD)   : 20.99
+Multa sin tope (USD)      : 171.00
+Casos con multa > valor   : 1
+
+================================================================
+ CLASIFICACIÓN POR ANTIGÜEDAD DEL ATRASO
+================================================================
+BANDA          COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA
+VIGENTE           182   3,531.18       0.00  Sin acción, plazo no vencido
+RECUPERABLE         0       0.00       0.00  Recordatorio y cobro de multa
+DUDOSA              0       0.00       0.00  Contacto directo, último aviso
+PERDIDA             1      20.99     171.00  Facturar reposición al cliente
+INCOBRABLE          0       0.00       0.00  Castigar activo y bloquear cliente
+
+Bandas definidas: 5 | Capacidad del VARRAY: 5
+
+================================================================
+ RESUMEN GLOBAL
+================================================================
+Copias fuera de las tiendas : 183
+  vigentes al corte         : 182
+  vencidas al corte         : 1
+Capital en riesgo (USD)     : 20.99
+Multa sin tope (USD)        : 171.00
+Casos con multa > valor     : 1
+Sin tope, cada día extra aleja más al cliente de devolver la copia:
+la política de cobro trabaja en contra de recuperar el activo.
+
+PL/SQL procedure successfully completed.
+

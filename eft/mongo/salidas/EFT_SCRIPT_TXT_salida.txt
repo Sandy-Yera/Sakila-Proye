@@ -1,0 +1,1312 @@
+
+========================================================================
+PASO 0. Recarga de store y location desde /tmp/claude-0/s/348288290228/scratchpad/mongo_run/Sakila DB - Mongo
+========================================================================
+OK      tiendas cargadas: 2
+OK      direcciones cargadas: 603
+
+========================================================================
+PASO 1. Chequeo del uso de locations (ANTES)
+========================================================================
+
+--- Una dirección tal como vino del mapeo
+{
+  addressId: 1,
+  address: '47 MySakila Drive',
+  address2: null,
+  district: ' ',
+  cityId: 300,
+  postalCode: null,
+  phone: ' ',
+  lastUpdate: ISODate('2026-08-31T00:41:31.000Z'),
+  city: {
+    city: 'Lethbridge',
+    cityId: 300,
+    countryId: 20,
+    lastUpdate: ISODate('2026-08-31T00:41:30.000Z'),
+    country: {
+      country: 'Canada',
+      countryId: 20,
+      lastUpdate: ISODate('2026-08-31T00:41:27.000Z')
+    }
+  }
+}
+-> La ciudad y el país vienen copiados dentro de cada dirección, y no existe
+   ninguna colección de ciudades ni de países por separado.
+
+--- Quién usa cada dirección
+OK      direcciones usadas por customer / store / store.staff: [599,2,2]
+OK      direcciones de location que nadie usa: 0
+OK      direcciones compartidas (usadas más de una vez): 0
+OK      referencias rotas (addressId que no existe en location): 0
+-> Las 603 direcciones se usan exactamente una vez: la relación es 1:1.
+   Una colección aparte no se justifica: cada dirección va dentro de quien la usa.
+
+--- Ciudades y países que quedaron en location
+OK      ciudades distintas (Oracle: 600): 599
+OK      países distintos (Oracle: 109): 109
+[
+  {
+    city: 'London',
+    country: 'United Kingdom',
+    cityId: 312
+  }
+]
+-> Falta London, Canadá (city_id 313): ninguna dirección la usa y el mapeo
+   solo guardaba las ciudades dentro de las direcciones.
+
+--- Tiendas: datos repetidos y una copia fuera de lugar
+OK      tiendas cuyo managerStaffId repite staff.staffId: 2
+OK      staff.active guardado como número: 2
+OK      copias por tienda en el JSON: ["tienda 1: 2269","tienda 2: 2312"]
+[
+  {
+    inventories: {
+      inventoryId: 1,
+      filmId: 1,
+      storeId: 2,
+      lastUpdate: ISODate('2026-10-11T20:17:20.000Z')
+    },
+    tienda: 2
+  }
+]
+-> En Oracle la copia 1 es de la tienda 1 (2.270 + 2.311 copias). En el JSON está
+   en la tienda 2 con un lastUpdate de oct-2026: es un resto de las pruebas de la EP2.
+
+========================================================================
+PASO 2. Corrección (CREATE, UPDATE y DELETE)
+========================================================================
+
+--- 2.1 Colección country: los 109 países con sus ciudades dentro
+OK      países creados en country: 109
+OK      ciudades en country antes de traspasar London: 599
+
+--- 2.2 Traspasar London, Canadá, la ciudad que el mapeo perdió ($push)
+OK      London agregada a Canadá: 1
+OK      ciudades (igual que Oracle): 600
+
+--- 2.3 Devolver la copia 1 a la tienda 1, como en Oracle ($pull y $push)
+OK      copias por tienda (igual que Oracle): ["tienda 1: 2270","tienda 2: 2311"]
+
+--- 2.4 Dirección embebida en cada tienda y en su encargado
+OK      tiendas con la dirección embebida: 2
+
+--- Índices
+índices creados en country y store
+
+========================================================================
+PASO 3. Verificación del modelo corregido (DESPUÉS)
+========================================================================
+OK      países: 109
+OK      ciudades: 600
+OK      cityId repetidos: 0
+OK      London de Canadá y del Reino Unido: ["Canada","United Kingdom"]
+OK      ciudades usadas en location que no están en country: 0
+OK      tiendas: 2
+OK      copias en total (sin cambios): 4581
+OK      tiendas y encargados con dirección, ciudad y país embebidos: 2
+OK      documentos que aún tienen addressId / managerStaffId / staff.addressId: 0
+OK      staff.active booleano: 2
+OK      campos congelados intactos (inventoryId y filmId numéricos): 4581
+OK      location intacta (se elimina al final del script común): 603
+
+--- Documento final de una tienda (sin inventarios ni password)
+{
+  storeId: 1,
+  lastUpdate: ISODate('2026-08-31T00:41:35.000Z'),
+  staff: {
+    active: true,
+    email: 'Mike.Hillyer@sakilastaff.com',
+    firstName: 'Mike',
+    lastName: 'Hillyer',
+    lastUpdate: ISODate('2026-08-31T00:41:35.000Z'),
+    picture: null,
+    staffId: 1,
+    username: 'Mike',
+    address: {
+      addressId: 3,
+      address: '23 Workhaven Lane',
+      address2: null,
+      district: null,
+      postalCode: null,
+      phone: null,
+      city: {
+        cityId: 300,
+        city: 'Lethbridge'
+      },
+      country: {
+        countryId: 20,
+        country: 'Canada'
+      }
+    }
+  },
+  address: {
+    addressId: 1,
+    address: '47 MySakila Drive',
+    address2: null,
+    district: null,
+    postalCode: null,
+    phone: null,
+    city: {
+      cityId: 300,
+      city: 'Lethbridge'
+    },
+    country: {
+      countryId: 20,
+      country: 'Canada'
+    }
+  }
+}
+
+--- Documento final de un país
+{
+  country: 'Canada',
+  lastUpdate: ISODate('2026-08-31T00:41:27.000Z'),
+  cities: [
+    {
+      cityId: 179,
+      city: 'Gatineau',
+      lastUpdate: ISODate('2026-08-31T00:41:29.000Z')
+    },
+    {
+      cityId: 196,
+      city: 'Halifax',
+      lastUpdate: ISODate('2026-08-31T00:41:29.000Z')
+    },
+    {
+      cityId: 300,
+      city: 'Lethbridge',
+      lastUpdate: ISODate('2026-08-31T00:41:30.000Z')
+    },
+    {
+      cityId: 313,
+      city: 'London',
+      lastUpdate: ISODate('2006-02-15T04:45:25.000Z')
+    },
+    {
+      cityId: 383,
+      city: 'Oshawa',
+      lastUpdate: ISODate('2026-08-31T00:41:30.000Z')
+    },
+    {
+      cityId: 430,
+      city: 'Richmond Hill',
+      lastUpdate: ISODate('2026-08-31T00:41:31.000Z')
+    },
+    {
+      cityId: 565,
+      city: 'Vancouver',
+      lastUpdate: ISODate('2026-08-31T00:41:31.000Z')
+    }
+  ],
+  countryId: 20
+}
+
+========================================================================
+PASO 4. CRUD sobre el modelo corregido
+========================================================================
+
+--- C1. Crear una ciudad dentro de un país (en Oracle: INSERT en CITY con su FK a COUNTRY)
+OK      ciudades de Chile: 4
+
+--- C2. Crear una tienda con su dirección y su encargado embebidos
+OK      tienda de prueba creada: 1
+
+--- C3. El índice único rechaza el mismo cityId en otro país
+OK      rechazado por ux_country_cities_cityId (código 11000)
+
+--- R1. Ciudades de un país: una sola lectura, sin JOIN entre CITY y COUNTRY
+{
+  country: 'Chile',
+  cities: [
+    {
+      cityId: 27,
+      city: 'Antofagasta'
+    },
+    {
+      cityId: 127,
+      city: 'Coquimbo'
+    },
+    {
+      cityId: 428,
+      city: 'Rancagua'
+    },
+    {
+      cityId: 9001,
+      city: 'Ciudad de Prueba'
+    }
+  ]
+}
+
+--- R2. Países con más ciudades
+OK      top 5: ["India 60","China 53","United States 35","Japan 31","Mexico 30"]
+
+--- R3. Dirección completa de cada tienda y su encargado, sin $lookup
+[
+  {
+    storeId: 1,
+    staff: {
+      firstName: 'Mike',
+      lastName: 'Hillyer',
+      address: {
+        address: '23 Workhaven Lane'
+      }
+    },
+    address: {
+      address: '47 MySakila Drive',
+      city: {
+        city: 'Lethbridge'
+      },
+      country: {
+        country: 'Canada'
+      }
+    }
+  },
+  {
+    storeId: 2,
+    staff: {
+      firstName: 'Jon',
+      lastName: 'Stephens',
+      address: {
+        address: '1411 Lillydale Drive'
+      }
+    },
+    address: {
+      address: '28 MySQL Boulevard',
+      city: {
+        city: 'Woodridge'
+      },
+      country: {
+        country: 'Australia'
+      }
+    }
+  }
+]
+
+--- U1. Corregir el nombre de una ciudad (arrayFilters)
+OK      ciudad renombrada: 1
+OK      nuevo nombre: "Ciudad Corregida"
+
+--- U2. Cambiar al encargado de la tienda de prueba (se reemplaza el subdocumento staff)
+{
+  storeId: 9001,
+  staff: {
+    staffId: 9002,
+    firstName: 'NUEVO',
+    lastName: 'ENCARGADO'
+  }
+}
+
+--- D1. Borrar una ciudad solo si ninguna dirección la usa
+OK      direcciones que usan Rancagua (cityId 428): 1
+no se borra la ciudad 428: la usa 1 dirección
+OK      borrar Rancagua (cityId 428, la usa un cliente): false
+OK      direcciones que usan la ciudad de prueba (tienda y encargada): 2
+no se borra la ciudad 9001: la usan 2 direcciones
+OK      borrar la ciudad de prueba mientras la usa la tienda de prueba: false
+
+--- D2. Borrar la tienda de prueba y después su ciudad
+OK      tienda borrada: 1
+ciudad 9001 borrada
+OK      borrar la ciudad de prueba (ya sin uso): true
+
+========================================================================
+PASO 5. Estado final (debe coincidir con el PASO 3)
+========================================================================
+OK      store: 2
+OK      copias por tienda: ["tienda 1: 2270","tienda 2: 2311"]
+OK      country: 109
+OK      ciudades al final: 600
+OK      location (pendiente del drop final): 603
+OK      documentos de prueba restantes: 0
+
+Fin de CATALINA_store_location.js
+
+========================================================================
+PASO 0. Recarga de customer desde /tmp/claude-0/s/348288290228/scratchpad/mongo_run/Sakila DB - Mongo/sakila.customer.json
+========================================================================
+OK      clientes cargados: 599
+
+========================================================================
+PASO 1. Diagnóstico del mapeo automático (ANTES)
+========================================================================
+
+--- Un cliente tal como vino del mapeo (1 arriendo y 1 pago de muestra)
+{
+  customerId: 1,
+  firstName: 'MARY',
+  lastName: 'SMITH',
+  addressId: 5,
+  active: '1',
+  payments: [
+    {
+      paymentId: 1,
+      customerId: 1,
+      staffId: 1,
+      rentalId: 76,
+      amount: 2.99,
+      paymentDate: ISODate('2005-05-25T11:30:37.000Z'),
+      lastUpdate: ISODate('2026-08-31T00:43:56.000Z')
+    }
+  ],
+  rentals: [
+    {
+      rentalId: 14825,
+      rentalDate: ISODate('2005-08-22T01:27:57.000Z'),
+      inventoryId: 1449,
+      customerId: 1,
+      returnDate: ISODate('2005-08-27T07:01:57.000Z'),
+      staffId: 2,
+      lastUpdate: ISODate('2026-08-31T00:43:51.000Z')
+    }
+  ]
+}
+-> El arriendo y su pago van en arreglos separados, unidos solo por rentalId,
+   y los dos repiten customerId y un lastUpdate de la fecha de carga.
+
+--- Arriendos y pagos
+OK      arriendos embebidos en rentals[]: 16044
+OK      pagos embebidos en payments[]: 16051
+OK      pagos sin arriendo: 7
+OK      pagos de prueba de la EP2 (cliente 1, paymentId 100001 y 100002): 2
+-> Oracle tiene 16.049 pagos. Sobran los 2 de prueba que dejó la EP2.
+
+--- ¿Cuántos pagos tiene cada arriendo?
+[
+  {
+    arriendos: 16044,
+    pagosPorArriendo: 1
+  }
+]
+-> Exactamente uno: el pago puede ir dentro de su arriendo sin perder nada.
+
+--- Datos repetidos y tipos
+OK      copias de customerId dentro de rentals[] y payments[]: 32095
+OK      active guardado como texto: 599
+[
+  {
+    _id: '1',
+    clientes: 584
+  },
+  {
+    _id: '0',
+    clientes: 15
+  }
+]
+
+--- Dirección: el cliente solo guarda addressId, la dirección está en location
+OK      clientes cuyo addressId existe en location: 599
+OK      direcciones compartidas entre clientes: 0
+-> Cada dirección la usa un solo cliente (1:1): embeberla no duplica datos.
+
+--- Copias que siguen fuera (sin returnDate): igual que en Oracle
+OK      arriendos sin devolver: 183
+
+========================================================================
+PASO 2. Corrección de la lógica (DELETE y UPDATE)
+========================================================================
+
+--- 2.1 Borrar los 2 pagos de prueba de la EP2 ($pull)
+OK      cliente 1 modificado: 1
+OK      pagos tras el borrado: 16049
+
+--- 2.2 Pago dentro de su arriendo, pagos sin arriendo aparte y active booleano
+OK      clientes corregidos: 599
+
+--- 2.3 Dirección embebida en el cliente, leída desde location (sin modificarla)
+OK      clientes con la dirección embebida: 599
+
+--- Índices
+índices creados en customer
+
+========================================================================
+PASO 3. Verificación del modelo corregido (DESPUÉS)
+========================================================================
+OK      clientes: 599
+OK      arriendos (sin cambios): 16044
+OK      arriendos con su pago dentro: 16044
+OK      pagos sin arriendo (los 5 de Oracle): 5
+OK      clientes con pagos sin arriendo: [16,259,401,546,577]
+OK      pagos en total (dentro de su arriendo + sin arriendo): 16049
+OK      monto total cobrado (igual a SUM(amount) de PAYMENT en Oracle): 67416.51
+OK      rentalId repetidos: 0
+OK      arriendos que conservan inventoryId (campo congelado): 16044
+OK      documentos que aún tienen payments / addressId / customerId repetido: 0
+OK      active booleano: 599
+OK      clientes activos / inactivos: [584,15]
+OK      clientes con ciudad y país embebidos: 599
+OK      direcciones con district o phone en blanco (" "): 0
+
+--- Documento final de un cliente (1 arriendo de muestra)
+{
+  customerId: 1,
+  storeId: 1,
+  firstName: 'MARY',
+  lastName: 'SMITH',
+  email: 'MARY.SMITH@sakilacustomer.org',
+  active: true,
+  createDate: ISODate('2026-08-31T00:42:50.000Z'),
+  lastUpdate: ISODate('2026-08-31T00:42:50.000Z'),
+  rentals: [
+    {
+      rentalId: 14825,
+      inventoryId: 1449,
+      rentalDate: ISODate('2005-08-22T01:27:57.000Z'),
+      returnDate: ISODate('2005-08-27T07:01:57.000Z'),
+      staffId: 2,
+      payment: {
+        paymentId: 30,
+        staffId: 1,
+        amount: 1.99,
+        paymentDate: ISODate('2005-08-22T01:27:57.000Z')
+      }
+    }
+  ],
+  pagosSinArriendo: [],
+  address: {
+    addressId: 5,
+    address: '1913 Hanoi Way',
+    address2: null,
+    district: null,
+    postalCode: '35200',
+    phone: null,
+    city: {
+      cityId: 463,
+      city: 'Sasebo'
+    },
+    country: {
+      countryId: 50,
+      country: 'Japan'
+    }
+  }
+}
+
+========================================================================
+PASO 4. CRUD sobre el modelo corregido
+========================================================================
+
+--- C1. Crear un cliente con su dirección embebida (en Oracle: INSERT en ADDRESS y en CUSTOMER)
+OK      cliente de prueba creado: 1
+
+--- C2. Registrar un arriendo nuevo, todavía sin devolver ni pagar ($push)
+OK      arriendos del cliente de prueba: 1
+
+--- C3. El índice único rechaza un customerId repetido
+OK      rechazado por ux_customer_customerId (código 11000)
+
+--- R1. Clientes con copias sin devolver (en Oracle: CUSTOMER JOIN RENTAL WHERE return_date IS NULL)
+OK      clientes con copias sin devolver: 159
+OK      arriendos sin devolver (R1): 183
+[
+  {
+    customerId: 75,
+    firstName: 'TAMMY',
+    lastName: 'SANDERS',
+    sinDevolver: 3
+  },
+  {
+    customerId: 15,
+    firstName: 'HELEN',
+    lastName: 'HARRIS',
+    sinDevolver: 2
+  },
+  {
+    customerId: 42,
+    firstName: 'CAROLYN',
+    lastName: 'PEREZ',
+    sinDevolver: 2
+  },
+  {
+    customerId: 43,
+    firstName: 'CHRISTINE',
+    lastName: 'ROBERTS',
+    sinDevolver: 2
+  },
+  {
+    customerId: 53,
+    firstName: 'HEATHER',
+    lastName: 'MORRIS',
+    sinDevolver: 2
+  }
+]
+
+--- R2. Cuánto pagó cada cliente: los pagos ya están dentro del cliente, sin JOIN con PAYMENT
+OK      cliente que más pagó: ["KARL SEAL",221.55]
+[
+  {
+    customerId: 526,
+    firstName: 'KARL',
+    lastName: 'SEAL',
+    totalPagado: 221.55
+  },
+  {
+    customerId: 148,
+    firstName: 'ELEANOR',
+    lastName: 'HUNT',
+    totalPagado: 216.54
+  },
+  {
+    customerId: 144,
+    firstName: 'CLARA',
+    lastName: 'SHAW',
+    totalPagado: 195.58
+  },
+  {
+    customerId: 137,
+    firstName: 'RHONDA',
+    lastName: 'KENNEDY',
+    totalPagado: 194.61
+  },
+  {
+    customerId: 178,
+    firstName: 'MARION',
+    lastName: 'SNYDER',
+    totalPagado: 194.61
+  }
+]
+
+--- R3. Clientes por tienda, activos e inactivos
+OK      clientes por tienda (activos / inactivos): ["tienda 1: 318 / 8","tienda 2: 266 / 7"]
+[
+  {
+    activos: 318,
+    inactivos: 8,
+    storeId: 1
+  },
+  {
+    activos: 266,
+    inactivos: 7,
+    storeId: 2
+  }
+]
+
+--- R4. Ficha de un cliente en una sola lectura (en Oracle: 6 tablas con JOIN: CUSTOMER, ADDRESS, CITY, COUNTRY, RENTAL y PAYMENT)
+{
+  firstName: 'MARY',
+  lastName: 'SMITH',
+  active: true,
+  rentals: [
+    {
+      rentalId: 573,
+      inventoryId: 4020,
+      rentalDate: ISODate('2005-05-28T10:35:23.000Z'),
+      returnDate: ISODate('2005-06-03T06:32:23.000Z'),
+      staffId: 1,
+      payment: {
+        paymentId: 2,
+        staffId: 1,
+        amount: 0.99,
+        paymentDate: ISODate('2005-05-28T10:35:23.000Z')
+      }
+    },
+    {
+      rentalId: 14762,
+      inventoryId: 4249,
+      rentalDate: ISODate('2005-08-21T23:33:57.000Z'),
+      returnDate: ISODate('2005-08-23T01:30:57.000Z'),
+      staffId: 1,
+      payment: {
+        paymentId: 29,
+        staffId: 1,
+        amount: 0.99,
+        paymentDate: ISODate('2005-08-21T23:33:57.000Z')
+      }
+    }
+  ],
+  address: {
+    address: '1913 Hanoi Way',
+    city: {
+      city: 'Sasebo'
+    },
+    country: {
+      country: 'Japan'
+    }
+  }
+}
+
+--- U1. Registrar la devolución y el pago del arriendo de prueba (arrayFilters)
+OK      arriendo actualizado: 1
+OK      arriendo devuelto y pagado: [true,2.99]
+
+--- U2. Dar de baja al cliente (active pasa a false, ya es booleano)
+OK      cliente de prueba inactivo: false
+
+--- D1. Borrar un cliente solo si no tiene copias sin devolver
+no se borra el cliente 75: tiene 3 copias sin devolver
+OK      borrar cliente 75 (tiene 3 copias sin devolver): false
+
+--- D2. Quitar el arriendo de prueba ($pull) y borrar el cliente de prueba
+OK      arriendos del cliente de prueba tras $pull: 0
+cliente 9001 borrado
+OK      borrar cliente de prueba: true
+
+========================================================================
+PASO 5. Estado final (debe coincidir con el PASO 3)
+========================================================================
+OK      clientes al final: 599
+OK      arriendos al final: 16044
+OK      pagos al final (16.044 dentro de su arriendo + 5 sin arriendo): 16049
+OK      documentos de prueba restantes: 0
+
+Fin de GABRIEL_customer.js
+
+========================================================================
+PASO 0. Recarga de film desde /tmp/claude-0/s/348288290228/scratchpad/mongo_run/Sakila DB - Mongo/sakila.film.json
+========================================================================
+OK      películas cargadas: 1000
+
+========================================================================
+PASO 1. Diagnóstico del mapeo automático (ANTES)
+========================================================================
+
+--- Una entrada de filmActors tal como vino del mapeo
+{
+  title: 'ACADEMY DINOSAUR',
+  filmActors: [
+    {
+      actorId: 188,
+      filmId: 1,
+      lastUpdate: ISODate('2026-08-31T00:42:45.000Z'),
+      actor: {
+        actorId: 188,
+        firstName: 'ROCK',
+        lastName: 'DUKAKIS',
+        lastUpdate: ISODate('2026-08-31T00:41:35.000Z')
+      }
+    }
+  ]
+}
+-> actorId aparece dos veces, filmId repite el de la película y lastUpdate
+   es el de la tabla puente FILM_ACTOR, que no le sirve al negocio.
+
+--- Relación película-actor (M-M)
+OK      entradas en filmActors: 5462
+OK      actores distintos: 200
+OK      películas sin el campo filmActors: 3
+-> No existe una colección actor: un actor sin películas no se puede guardar.
+
+--- Relación película-categoría
+OK      películas con más o menos de 1 categoría: 0
+OK      categorías distintas: 16
+-> filmCategories es un arreglo, pero todas las películas tienen exactamente 1.
+
+--- Idiomas
+OK      idiomas distintos en film: ["English             "]
+-> Oracle tiene 6 idiomas (LANGUAGE). Los otros 5 se perdieron en el mapeo porque
+   ninguna película los usa. El nombre arrastra los espacios del CHAR(20) de Oracle.
+
+--- Tipos de dato
+OK      releaseYear guardado como texto: 1000
+OK      specialFeatures guardado como texto: 1000
+
+========================================================================
+PASO 2. Colecciones de catálogo (CREATE)
+========================================================================
+
+--- actor: se extrae desde filmActors.actor, un documento por actorId
+OK      actores en la colección actor: 200
+
+--- category: se extrae desde filmCategories.category
+OK      categorías en la colección category: 16
+
+--- language: el idioma que vino en film, con el nombre recortado
+
+--- language: traspaso de los 5 idiomas que faltaban (LANGUAGE de Oracle, ids 2 a 6)
+OK      idiomas en la colección language: 6
+
+========================================================================
+PASO 3. Corrección de film (UPDATE con pipeline)
+========================================================================
+OK      películas corregidas: 1000
+
+--- Índices
+índices creados en film, actor, category y language
+
+========================================================================
+PASO 4. Verificación del modelo corregido (DESPUÉS)
+========================================================================
+OK      películas: 1000
+OK      relaciones película-actor conservadas: 5462
+OK      películas sin actores (las mismas 3): 3
+OK      documentos que aún tienen filmActors / filmCategories / languageId: 0
+OK      releaseYear numérico: 1000
+OK      specialFeatures como arreglo: 1000
+OK      idiomas usados en film: ["English"]
+OK      language embebido solo con languageId y name: 0
+OK      películas con category embebida: 1000
+
+--- Integridad entre film y los catálogos (MongoDB no tiene FK: se verifica a mano)
+OK      actores de film ausentes o distintos en actor: 0
+OK      películas con categoría inexistente: 0
+
+--- Homónimos: por qué la relación va por actorId y no por nombre
+[
+  {
+    firstName: 'SUSAN',
+    lastName: 'DAVIS',
+    actorId: 101
+  },
+  {
+    firstName: 'SUSAN',
+    lastName: 'DAVIS',
+    actorId: 110
+  }
+]
+
+--- Documento final de una película
+{
+  filmId: 1,
+  title: 'ACADEMY DINOSAUR',
+  description: 'An Epic Drama of a Feminist And a Mad Scientist who must Battle a Teacher in The Canadian Rockies',
+  releaseYear: 2006,
+  originalLanguageId: null,
+  rentalDuration: 6,
+  rentalRate: 0.99,
+  length: 86,
+  replacementCost: 20.99,
+  rating: 'PG',
+  specialFeatures: [
+    'Deleted Scenes',
+    'Behind the Scenes'
+  ],
+  lastUpdate: ISODate('2026-08-31T00:41:36.000Z'),
+  language: {
+    languageId: 1,
+    name: 'English'
+  },
+  actors: [
+    {
+      actorId: 188,
+      firstName: 'ROCK',
+      lastName: 'DUKAKIS'
+    },
+    {
+      actorId: 198,
+      firstName: 'MARY',
+      lastName: 'KEITEL'
+    },
+    {
+      actorId: 108,
+      firstName: 'WARREN',
+      lastName: 'NOLTE'
+    },
+    {
+      actorId: 162,
+      firstName: 'OPRAH',
+      lastName: 'KILMER'
+    },
+    {
+      actorId: 1,
+      firstName: 'PENELOPE',
+      lastName: 'GUINESS'
+    },
+    {
+      actorId: 40,
+      firstName: 'JOHNNY',
+      lastName: 'CAGE'
+    },
+    {
+      actorId: 10,
+      firstName: 'CHRISTIAN',
+      lastName: 'GABLE'
+    },
+    {
+      actorId: 20,
+      firstName: 'LUCILLE',
+      lastName: 'TRACY'
+    },
+    {
+      actorId: 53,
+      firstName: 'MENA',
+      lastName: 'TEMPLE'
+    },
+    {
+      actorId: 30,
+      firstName: 'SANDRA',
+      lastName: 'PECK'
+    }
+  ],
+  category: {
+    categoryId: 6,
+    name: 'Documentary'
+  }
+}
+
+========================================================================
+PASO 5. CRUD sobre el modelo corregido
+========================================================================
+
+--- C1. Crear un actor sin películas (antes del cambio era imposible)
+OK      actor de prueba creado: 1
+
+--- C2. Crear una película en francés, un idioma que el mapeo había perdido
+OK      película de prueba creada: 1
+
+--- C3. El índice único rechaza un filmId repetido
+OK      rechazado por ux_film_filmId (código 11000)
+
+--- R1. Reparto y categoría de una película: una sola consulta, sin $lookup
+{
+  title: 'ACADEMY DINOSAUR',
+  actors: [
+    {
+      firstName: 'ROCK',
+      lastName: 'DUKAKIS'
+    },
+    {
+      firstName: 'MARY',
+      lastName: 'KEITEL'
+    },
+    {
+      firstName: 'WARREN',
+      lastName: 'NOLTE'
+    },
+    {
+      firstName: 'OPRAH',
+      lastName: 'KILMER'
+    },
+    {
+      firstName: 'PENELOPE',
+      lastName: 'GUINESS'
+    },
+    {
+      firstName: 'JOHNNY',
+      lastName: 'CAGE'
+    },
+    {
+      firstName: 'CHRISTIAN',
+      lastName: 'GABLE'
+    },
+    {
+      firstName: 'LUCILLE',
+      lastName: 'TRACY'
+    },
+    {
+      firstName: 'MENA',
+      lastName: 'TEMPLE'
+    },
+    {
+      firstName: 'SANDRA',
+      lastName: 'PECK'
+    }
+  ],
+  category: {
+    name: 'Documentary'
+  }
+}
+
+--- R2. Películas de un actor (el otro lado de la M-M), usando el índice multikey
+OK      películas de PENELOPE GUINESS (actorId 1): 19
+OK      la consulta usa índice: true
+[
+  {
+    title: 'ACADEMY DINOSAUR'
+  },
+  {
+    title: 'ANACONDA CONFESSIONS'
+  },
+  {
+    title: 'ANGELS LIFE'
+  },
+  {
+    title: 'BULWORTH COMMANDMENTS'
+  },
+  {
+    title: 'CHEAPER CLYDE'
+  }
+]
+
+--- R3. Películas por categoría
+[
+  {
+    _id: 'Sports',
+    peliculas: 74
+  },
+  {
+    _id: 'Foreign',
+    peliculas: 73
+  },
+  {
+    _id: 'Family',
+    peliculas: 69
+  },
+  {
+    _id: 'Documentary',
+    peliculas: 68
+  },
+  {
+    _id: 'Animation',
+    peliculas: 66
+  },
+  {
+    _id: 'Action',
+    peliculas: 64
+  },
+  {
+    _id: 'New',
+    peliculas: 63
+  },
+  {
+    _id: 'Drama',
+    peliculas: 62
+  },
+  {
+    _id: 'Games',
+    peliculas: 61
+  },
+  {
+    _id: 'Sci-Fi',
+    peliculas: 61
+  },
+  {
+    _id: 'Children',
+    peliculas: 60
+  },
+  {
+    _id: 'Comedy',
+    peliculas: 58
+  },
+  {
+    _id: 'Classics',
+    peliculas: 57
+  },
+  {
+    _id: 'Travel',
+    peliculas: 57
+  },
+  {
+    _id: 'Horror',
+    peliculas: 56
+  },
+  {
+    _id: 'Music',
+    peliculas: 51
+  }
+]
+
+--- R4. Películas por idioma (los 5 idiomas traspasados aparecen aunque no tengan películas)
+[
+  {
+    name: 'English',
+    languageId: 1,
+    peliculas: 1000
+  },
+  {
+    languageId: 2,
+    name: 'Italian',
+    peliculas: 0
+  },
+  {
+    languageId: 3,
+    name: 'Japanese',
+    peliculas: 0
+  },
+  {
+    languageId: 4,
+    name: 'Mandarin',
+    peliculas: 0
+  },
+  {
+    languageId: 5,
+    name: 'French',
+    peliculas: 1
+  },
+  {
+    languageId: 6,
+    name: 'German',
+    peliculas: 0
+  }
+]
+
+--- R5. Demanda por película: arriendos por copia (lee store y customer, no los modifica)
+OK      copias en tiendas: 4581
+OK      arriendos asignados a una película: 16044
+OK      películas sin copias en ninguna tienda: 42
+Top 10 películas más arrendadas:
+[
+  {
+    title: 'BUCKET BROTHERHOOD',
+    arriendos: 34,
+    copias: 8,
+    arriendosPorCopia: 4.25
+  },
+  {
+    title: 'ROCKETEER MOTHER',
+    arriendos: 33,
+    copias: 8,
+    arriendosPorCopia: 4.13
+  },
+  {
+    title: 'FORWARD TEMPLE',
+    arriendos: 32,
+    copias: 8,
+    arriendosPorCopia: 4
+  },
+  {
+    title: 'GRIT CLOCKWORK',
+    arriendos: 32,
+    copias: 8,
+    arriendosPorCopia: 4
+  },
+  {
+    title: 'JUGGLER HARDLY',
+    arriendos: 32,
+    copias: 8,
+    arriendosPorCopia: 4
+  },
+  {
+    title: 'RIDGEMONT SUBMARINE',
+    arriendos: 32,
+    copias: 8,
+    arriendosPorCopia: 4
+  },
+  {
+    title: 'SCALAWAG DUCK',
+    arriendos: 32,
+    copias: 8,
+    arriendosPorCopia: 4
+  },
+  {
+    title: 'APACHE DIVINE',
+    arriendos: 31,
+    copias: 8,
+    arriendosPorCopia: 3.88
+  },
+  {
+    title: 'GOODFELLAS SALUTE',
+    arriendos: 31,
+    copias: 8,
+    arriendosPorCopia: 3.88
+  },
+  {
+    title: 'HOBBIT ALIEN',
+    arriendos: 31,
+    copias: 8,
+    arriendosPorCopia: 3.88
+  }
+]
+
+--- U1. Corregir el nombre de un actor y propagarlo a sus películas (arrayFilters)
+OK      películas actualizadas con el nuevo nombre: 1
+OK      nombre en la película: "CORREGIDO"
+
+--- U2. Agregar y quitar un actor del reparto ($push / $pull)
+OK      reparto tras $push: 3
+OK      reparto tras $pull: 2
+
+--- U3. Cambiar la tarifa y la categoría de la película
+{
+  title: 'PELICULA DE PRUEBA',
+  rentalRate: 3.99,
+  category: {
+    categoryId: 1,
+    name: 'Action'
+  }
+}
+
+--- D1. Borrar un actor solo si no aparece en ninguna película
+no se borra el actor 1: aparece en 20 películas
+OK      borrar actor 1 (tiene películas): false
+
+--- D2. Borrar la película de prueba y luego su actor
+OK      película borrada: 1
+actor 9001 borrado
+OK      borrar actor de prueba (ya sin películas): true
+
+========================================================================
+PASO 6. Estado final (debe coincidir con el PASO 4)
+========================================================================
+OK      film: 1000
+OK      actor: 200
+OK      category: 16
+OK      language: 6
+OK      relaciones película-actor: 5462
+OK      documentos de prueba restantes: 0
+
+Fin de SIMON_film.js
+
+========================================================================
+PARTE 4. Destino de location y estado final
+========================================================================
+OK      direcciones de location que no quedaron embebidas: 0
+OK      direcciones embebidas: 603
+location eliminada: sus datos viven en customer, store y country
+
+--- Colecciones finales
+OK      actor: 200
+OK      category: 16
+OK      country: 109
+OK      customer: 599
+OK      film: 1000
+OK      language: 6
+OK      store: 2
+OK      location ya no existe: false
+
+Fin de la parte 4: modelo final de 7 colecciones
+
+========================================================================
+PASO 0. READ: fecha de corte
+========================================================================
+Fecha de corte: 2006-02-14T15:16:03.000Z
+
+========================================================================
+PASO 1. READ: buscar al cliente
+========================================================================
+[
+  {
+    customerId: 1,
+    firstName: 'MARY',
+    lastName: 'SMITH',
+    email: 'MARY.SMITH@sakilacustomer.org',
+    active: true,
+    arriendos: 32
+  }
+]
+
+========================================================================
+PASO 2. READ: ¿puede arrendar?
+========================================================================
+{
+  customerId: 1,
+  nombre: 'MARY SMITH',
+  activo: true,
+  enCasa: 0,
+  vencidas: 0,
+  respuesta: 'SI'
+}
+Contraste: el mismo chequeo para el cliente 554
+{
+  customerId: 554,
+  nombre: 'DWAYNE OLVERA',
+  activo: true,
+  enCasa: 1,
+  vencidas: 1,
+  peorAtraso: 171,
+  copiaVencida: 'ACADEMY DINOSAUR',
+  respuesta: 'ATRASO'
+}
+
+========================================================================
+PASO 3. READ: categoría favorita del cliente
+========================================================================
+[
+  {
+    categoria: 'Classics',
+    peliculas: 5
+  },
+  {
+    categoria: 'Comedy',
+    peliculas: 4
+  },
+  {
+    categoria: 'Drama',
+    peliculas: 4
+  }
+]
+Películas distintas que ya vio: 30 | categoría favorita: Classics
+
+========================================================================
+PASO 4. READ: copias disponibles en la tienda 1
+========================================================================
+Copias fuera de las tiendas: 183
+[
+  {
+    filmId: 37,
+    title: 'ARIZONA BANG',
+    rentalRate: 2.99,
+    rentalDuration: 3,
+    replacementCost: 28.99,
+    copiasLibres: 4,
+    copia: 167
+  },
+  {
+    filmId: 91,
+    title: 'BOUND CHEAPER',
+    rentalRate: 0.99,
+    rentalDuration: 5,
+    replacementCost: 17.99,
+    copiasLibres: 4,
+    copia: 413
+  },
+  {
+    filmId: 131,
+    title: 'CENTER DINOSAUR',
+    rentalRate: 4.99,
+    rentalDuration: 5,
+    replacementCost: 12.99,
+    copiasLibres: 4,
+    copia: 600
+  }
+]
+El cliente elige ARIZONA BANG, copia 167
+
+========================================================================
+PASO 5. CREATE: nuevo arriendo y su pago
+========================================================================
+{
+  acknowledged: true,
+  insertedId: null,
+  matchedCount: 1,
+  modifiedCount: 1,
+  upsertedCount: 0
+}
+{
+  rental: {
+    rentalId: 16050,
+    inventoryId: 167,
+    rentalDate: ISODate('2006-02-14T16:16:03.000Z'),
+    returnDate: null,
+    staffId: 1,
+    payment: {
+      paymentId: 16050,
+      staffId: 1,
+      amount: 2.99,
+      paymentDate: ISODate('2006-02-14T16:16:03.000Z')
+    }
+  }
+}
+
+========================================================================
+PASO 6. UPDATE: devolución tarde y multa con tope
+========================================================================
+Plazo: 3 días | atraso: 2 días | multa: 2 USD (tope 28.99) | pago final: 4.99 USD
+{
+  acknowledged: true,
+  insertedId: null,
+  matchedCount: 1,
+  modifiedCount: 1,
+  upsertedCount: 0
+}
+{
+  rentalId: 16050,
+  returnDate: ISODate('2006-02-19T16:16:03.000Z'),
+  pago: 4.99
+}
+
+========================================================================
+PASO 7. DELETE: borrado protegido y anulación del arriendo de prueba
+========================================================================
+{
+  acknowledged: true,
+  deletedCount: 0
+}
+{
+  acknowledged: true,
+  insertedId: null,
+  matchedCount: 1,
+  modifiedCount: 1,
+  upsertedCount: 0
+}
+
+========================================================================
+PASO 8. READ: la base queda como estaba
+========================================================================
+{
+  customerId: 1,
+  arriendos: 32
+}
+Arriendo de prueba restante: 0
+
+Fin del flujo de mesón
+
+Fin de 003D-SAKILA-EFT-G01-SCRIPT.txt

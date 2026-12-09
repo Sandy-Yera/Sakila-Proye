@@ -1,0 +1,1619 @@
+// =====================================================================
+// 003D-SAKILA-EFT-G01-SCRIPT.txt · Código MongoDB consolidado
+// BDY1103 Taller de Base de Datos · Evaluación Final Transversal
+// Grupo G01: Gabriel Sandoval, Simón Inostroza y Catalina Lobos
+// =====================================================================
+// Contiene las operaciones de MongoDB del proyecto, en el orden en que se
+// ejecutan y comentadas. Se entrega como .txt; el contenido son comandos MQL
+// de mongosh, así que se ejecuta igual (mongosh no mira la extensión).
+//
+// Índice (entre corchetes, el punto del informe donde se explica)
+//   PASO PREVIO. Crear la base e importar los 4 JSON .......... [N]
+//   PARTE 1. store, location y country (Catalina Lobos) ...... [L, N, O]
+//   PARTE 2. customer con arriendos y pagos (Gabriel Sandoval) [L, N, O]
+//   PARTE 3. film y sus catálogos (Simón Inostroza) .......... [L, N, O]
+//   PARTE 4. Destino de location y estado final .............. [L, N]
+//   PARTE 5. Flujo de negocio: un arriendo en el mesón ........ [O]
+//
+// Cada parte sigue el mismo orden: diagnóstico del mapeo automático (ANTES),
+// corrección, verificación (DESPUÉS), CRUD y estado final. Las líneas OK o
+// REVISAR comparan cada cifra con la de Oracle.
+//
+// ---------------------------------------------------------------------
+// PASO PREVIO. Crear la base e importar los 4 JSON del mapeo automático
+// ---------------------------------------------------------------------
+// MongoDB crea la base sakila y cada colección con la primera inserción.
+// Desde una terminal, parados en la carpeta que contiene "Sakila DB - Mongo":
+//
+//   mongoimport --db sakila --collection store    --jsonArray --file "Sakila DB - Mongo/sakila.store.json"
+//   mongoimport --db sakila --collection location --jsonArray --file "Sakila DB - Mongo/sakila.location.json"
+//   mongoimport --db sakila --collection customer --jsonArray --file "Sakila DB - Mongo/sakila.customer.json"
+//   mongoimport --db sakila --collection film     --jsonArray --file "Sakila DB - Mongo/sakila.film.json"
+//
+// Resultado esperado: store 2, location 603, customer 599 y film 1000.
+// --jsonArray indica que cada archivo es un arreglo de documentos.
+//
+// Después, desde la misma carpeta, se ejecuta este archivo completo:
+//   mongosh "mongodb://localhost:27017" --file 003D-SAKILA-EFT-G01-SCRIPT.txt
+//
+// Las partes 1 a 3 recargan su colección desde el JSON al empezar, así que
+// el archivo se puede correr las veces que se quiera con el mismo resultado.
+// =====================================================================
+
+// =====================================================================
+// PARTE 1. catalina/CATALINA_store_location.js (Catalina Lobos)
+// =====================================================================
+(function () {
+// =====================================================================
+// CATALINA_store_location.js
+// BDY1103 Taller de Base de Datos · 003D · G01 · EP3 · Catalina Lobos
+//
+// Tarea del curso: "Chequear uso de locations".
+//
+// Colecciones propias (las únicas que este script modifica):
+//   store, location, country (nueva)
+// Colecciones que solo lee (contrato: no se tocan):
+//   customer -> addressId (o address.addressId si Gabriel ya la embebió)
+//
+// Campos congelados que lee Simón y que este script NO renombra ni mueve:
+//   store.storeId, store.inventories[].inventoryId, store.inventories[].filmId
+//
+// location NO se borra aquí: el drop va al final del script común, cuando
+// las 603 direcciones ya quedaron embebidas en quien las usa.
+//
+// Ejecutar desde la carpeta catalina/:
+//   mongosh "mongodb://localhost:27017" --file CATALINA_store_location.js
+// o dentro de mongosh:
+//   load("D:/.../EA3/catalina/CATALINA_store_location.js")
+//
+// El script recarga store y location desde los JSON originales al empezar,
+// así que se puede correr las veces que se quiera con el mismo resultado.
+// =====================================================================
+
+const DB_NAME = 'sakila';
+const fs = require('fs');
+const path = require('path');
+
+// Ruta a los JSON originales. Si mongosh no expone __dirname, se usa la
+// carpeta actual; en ese caso hay que ejecutar el script parado en catalina/.
+const BASE = (typeof __dirname !== 'undefined') ? __dirname : process.cwd();
+const DIR_JSON = path.join(BASE, 'Sakila DB - Mongo');
+
+const sk = db.getSiblingDB(DB_NAME);
+
+// IDs de los documentos de prueba del CRUD. Quedan fuera del rango de Sakila.
+const CIUDAD_PRUEBA = 9001;
+const TIENDA_PRUEBA = 9001;
+const ENCARGADO_PRUEBA = 9001;
+
+// Datos que el mapeo perdió o cambió, tomados de 4. oracle-sakila-insert-data.sql
+const LONDON_CANADA = { cityId: 313, city: 'London', countryId: 20,
+                        lastUpdate: new Date('2006-02-15T04:45:25Z') };
+const INVENTARIO_1_ORACLE = { inventoryId: 1, filmId: 1, storeId: 1,
+                              lastUpdate: new Date('2006-02-15T05:09:17Z') };
+
+// Nunca se muestra store.staff.password (contiene un hash).
+const SIN_PASSWORD = { 'staff.password': 0 };
+
+function titulo(t) {
+  print('\n' + '='.repeat(72) + '\n' + t + '\n' + '='.repeat(72));
+}
+function sub(t) {
+  print('\n--- ' + t);
+}
+function verificar(nombre, obtenido, esperado) {
+  const ok = JSON.stringify(obtenido) === JSON.stringify(esperado);
+  print((ok ? 'OK      ' : 'REVISAR ') + nombre + ': ' + JSON.stringify(obtenido) +
+        (ok ? '' : '  (esperado ' + JSON.stringify(esperado) + ')'));
+}
+function totalCiudades() {
+  const r = sk.country.aggregate([
+    { $group: { _id: null, t: { $sum: { $size: '$cities' } } } }]).toArray();
+  return r.length ? r[0].t : 0;
+}
+// Devuelve, por ejemplo, ['tienda 1: 2269', 'tienda 2: 2312'].
+function copiasPorTienda() {
+  return sk.store.find({ storeId: { $ne: TIENDA_PRUEBA } }, { _id: 0, storeId: 1, inventories: 1 })
+    .sort({ storeId: 1 }).toArray()
+    .map(t => 'tienda ' + t.storeId + ': ' + t.inventories.length);
+}
+// " " (herencia del CHAR de Oracle) o vacío pasa a null al copiar.
+const enBlancoANull = campo => ({ $cond: [
+  { $eq: [{ $trim: { input: { $ifNull: [campo, ''] } } }, ''] }, null, campo] });
+// Dirección completa armada desde un documento de location ($$l).
+const direccionDesde = l => ({
+  addressId:  l + '.addressId',
+  address:    l + '.address',
+  address2:   enBlancoANull(l + '.address2'),
+  district:   enBlancoANull(l + '.district'),
+  postalCode: enBlancoANull(l + '.postalCode'),
+  phone:      enBlancoANull(l + '.phone'),
+  city:    { cityId: l + '.city.cityId', city: l + '.city.city' },
+  country: { countryId: l + '.city.country.countryId', country: l + '.city.country.country' }
+});
+
+
+// =====================================================================
+// PASO 0. Recarga de store y location desde los JSON del mapeo automático
+// =====================================================================
+titulo('PASO 0. Recarga de store y location desde ' + DIR_JSON);
+
+['store', 'location', 'country'].forEach(c => sk.getCollection(c).drop());
+sk.store.insertMany(EJSON.parse(fs.readFileSync(path.join(DIR_JSON, 'sakila.store.json'), 'utf8')));
+sk.location.insertMany(EJSON.parse(fs.readFileSync(path.join(DIR_JSON, 'sakila.location.json'), 'utf8')));
+verificar('tiendas cargadas', sk.store.countDocuments(), 2);
+verificar('direcciones cargadas', sk.location.countDocuments(), 603);
+if (sk.customer.countDocuments() !== 599) {
+  throw new Error('Falta customer (599 clientes). Importa sakila.customer.json antes de correr este script.');
+}
+
+
+// =====================================================================
+// PASO 1. Chequeo del uso de locations (ANTES)
+// =====================================================================
+titulo('PASO 1. Chequeo del uso de locations (ANTES)');
+
+sub('Una dirección tal como vino del mapeo');
+printjson(sk.location.findOne({ addressId: 1 }, { _id: 0 }));
+print('-> La ciudad y el país vienen copiados dentro de cada dirección, y no existe');
+print('   ninguna colección de ciudades ni de países por separado.');
+
+sub('Quién usa cada dirección');
+// El cliente guarda addressId; si Gabriel ya corrió su script, está en address.addressId.
+const usos = sk.customer.aggregate([
+  { $project: { _id: 0, addressId: { $ifNull: ['$addressId', '$address.addressId'] },
+                usadoPor: { $literal: 'customer' } } },
+  { $unionWith: { coll: 'store', pipeline: [
+      { $project: { _id: 0, addressId: 1, usadoPor: { $literal: 'store' } } }] } },
+  { $unionWith: { coll: 'store', pipeline: [
+      { $project: { _id: 0, addressId: '$staff.addressId', usadoPor: { $literal: 'store.staff' } } }] } }
+]).toArray();
+const usosPor = {};
+usos.forEach(u => { usosPor[u.usadoPor] = (usosPor[u.usadoPor] || 0) + 1; });
+verificar('direcciones usadas por customer / store / store.staff',
+          [usosPor['customer'], usosPor['store'], usosPor['store.staff']], [599, 2, 2]);
+
+const vecesPorDireccion = {};
+usos.forEach(u => { vecesPorDireccion[u.addressId] = (vecesPorDireccion[u.addressId] || 0) + 1; });
+const idsLocation = sk.location.distinct('addressId');
+verificar('direcciones de location que nadie usa',
+          idsLocation.filter(a => !vecesPorDireccion[a]).length, 0);
+verificar('direcciones compartidas (usadas más de una vez)',
+          Object.values(vecesPorDireccion).filter(n => n > 1).length, 0);
+const setLocation = new Set(idsLocation);
+verificar('referencias rotas (addressId que no existe en location)',
+          Object.keys(vecesPorDireccion).filter(a => !setLocation.has(Number(a))).length, 0);
+print('-> Las 603 direcciones se usan exactamente una vez: la relación es 1:1.');
+print('   Una colección aparte no se justifica: cada dirección va dentro de quien la usa.');
+
+sub('Ciudades y países que quedaron en location');
+verificar('ciudades distintas (Oracle: 600)', sk.location.distinct('city.cityId').length, 599);
+verificar('países distintos (Oracle: 109)', sk.location.distinct('city.country.countryId').length, 109);
+printjson(sk.location.aggregate([
+  { $match: { 'city.city': 'London' } },
+  { $group: { _id: '$city.cityId', city: { $first: '$city.city' }, country: { $first: '$city.country.country' } } },
+  { $project: { _id: 0, cityId: '$_id', city: 1, country: 1 } }]).toArray());
+print('-> Falta London, Canadá (city_id 313): ninguna dirección la usa y el mapeo');
+print('   solo guardaba las ciudades dentro de las direcciones.');
+
+sub('Tiendas: datos repetidos y una copia fuera de lugar');
+verificar('tiendas cuyo managerStaffId repite staff.staffId',
+          sk.store.countDocuments({ $expr: { $eq: ['$managerStaffId', '$staff.staffId'] } }), 2);
+verificar('staff.active guardado como número', sk.store.countDocuments({ 'staff.active': { $type: 'number' } }), 2);
+verificar('copias por tienda en el JSON', copiasPorTienda(), ['tienda 1: 2269', 'tienda 2: 2312']);
+printjson(sk.store.aggregate([
+  { $unwind: '$inventories' },
+  { $match: { 'inventories.inventoryId': 1 } },
+  { $project: { _id: 0, tienda: '$storeId', inventories: 1 } }]).toArray());
+print('-> En Oracle la copia 1 es de la tienda 1 (2.270 + 2.311 copias). En el JSON está');
+print('   en la tienda 2 con un lastUpdate de oct-2026: es un resto de las pruebas de la EP2.');
+
+
+// =====================================================================
+// PASO 2. Corrección
+// =====================================================================
+titulo('PASO 2. Corrección (CREATE, UPDATE y DELETE)');
+
+sub('2.1 Colección country: los 109 países con sus ciudades dentro');
+// Un país tiene pocas ciudades (máximo 60) y siempre se leen juntas: se embeben.
+sk.location.aggregate([
+  { $group: {
+      _id: '$city.cityId',
+      city:       { $first: '$city.city' },
+      cityUpdate: { $first: '$city.lastUpdate' },
+      countryId:  { $first: '$city.country.countryId' },
+      country:    { $first: '$city.country.country' },
+      countryUpdate: { $first: '$city.country.lastUpdate' } } },
+  { $sort: { city: 1, _id: 1 } },
+  { $group: {
+      _id: '$countryId',
+      country:    { $first: '$country' },
+      lastUpdate: { $first: '$countryUpdate' },
+      cities: { $push: { cityId: '$_id', city: '$city', lastUpdate: '$cityUpdate' } } } },
+  { $project: { _id: 0, countryId: '$_id', country: 1, lastUpdate: 1, cities: 1 } },
+  { $sort: { countryId: 1 } },
+  { $out: 'country' }
+]);
+verificar('países creados en country', sk.country.countDocuments(), 109);
+verificar('ciudades en country antes de traspasar London', totalCiudades(), 599);
+
+sub('2.2 Traspasar London, Canadá, la ciudad que el mapeo perdió ($push)');
+const resLondon = sk.country.updateOne(
+  { countryId: LONDON_CANADA.countryId, 'cities.cityId': { $ne: LONDON_CANADA.cityId } },
+  { $push: { cities: { $each: [{ cityId: LONDON_CANADA.cityId, city: LONDON_CANADA.city,
+                                 lastUpdate: LONDON_CANADA.lastUpdate }],
+                       $sort: { city: 1, cityId: 1 } } } });
+verificar('London agregada a Canadá', resLondon.modifiedCount, 1);
+verificar('ciudades (igual que Oracle)', totalCiudades(), 600);
+
+sub('2.3 Devolver la copia 1 a la tienda 1, como en Oracle ($pull y $push)');
+sk.store.updateOne({ storeId: 2 }, { $pull: { inventories: { inventoryId: 1 } } });
+sk.store.updateOne({ storeId: 1, 'inventories.inventoryId': { $ne: 1 } },
+                   { $push: { inventories: INVENTARIO_1_ORACLE } });
+verificar('copias por tienda (igual que Oracle)', copiasPorTienda(),
+          ['tienda 1: 2270', 'tienda 2: 2311']);
+
+sub('2.4 Dirección embebida en cada tienda y en su encargado');
+// Se arma con $lookup a location y se guarda con $merge en campos temporales.
+sk.store.aggregate([
+  { $lookup: { from: 'location', localField: 'addressId', foreignField: 'addressId', as: 'ld' } },
+  { $lookup: { from: 'location', localField: 'staff.addressId', foreignField: 'addressId', as: 'le' } },
+  { $project: { _id: 1,
+      _dirTienda:    { $let: { vars: { l: { $arrayElemAt: ['$ld', 0] } }, in: direccionDesde('$$l') } },
+      _dirEncargado: { $let: { vars: { l: { $arrayElemAt: ['$le', 0] } }, in: direccionDesde('$$l') } } } },
+  { $merge: { into: 'store', on: '_id', whenMatched: 'merge', whenNotMatched: 'fail' } }
+]);
+// managerStaffId repite staff.staffId y staff.storeId repite storeId: se quitan.
+// staff se reemplaza con $mergeObjects (una expresión), no con un objeto
+// literal, para no caer en la mezcla de campos de $set.
+const resTienda = sk.store.updateMany({ _dirTienda: { $exists: true } }, [
+  { $set: {
+      address: '$_dirTienda',
+      staff: { $mergeObjects: ['$staff', {
+        address: '$_dirEncargado',
+        active: { $eq: ['$staff.active', 1] } }] } } },
+  { $unset: ['_dirTienda', '_dirEncargado', 'addressId', 'managerStaffId',
+             'staff.addressId', 'staff.storeId'] }
+]);
+verificar('tiendas con la dirección embebida', resTienda.modifiedCount, 2);
+
+sub('Índices');
+sk.country.createIndex({ countryId: 1 }, { unique: true, name: 'ux_country_countryId' });
+sk.country.createIndex({ country: 1 }, { unique: true, name: 'ux_country_country' });
+sk.country.createIndex({ 'cities.cityId': 1 }, { unique: true, name: 'ux_country_cities_cityId' });
+sk.store.createIndex({ storeId: 1 }, { unique: true, name: 'ux_store_storeId' });
+print('índices creados en country y store');
+
+
+// =====================================================================
+// PASO 3. Verificación del modelo corregido (DESPUÉS)
+// =====================================================================
+titulo('PASO 3. Verificación del modelo corregido (DESPUÉS)');
+
+verificar('países', sk.country.countDocuments(), 109);
+verificar('ciudades', totalCiudades(), 600);
+verificar('cityId repetidos', totalCiudades() - sk.country.distinct('cities.cityId').length, 0);
+verificar('London de Canadá y del Reino Unido',
+          sk.country.find({ 'cities.city': 'London' }, { _id: 0, country: 1 }).sort({ country: 1 })
+            .toArray().map(d => d.country), ['Canada', 'United Kingdom']);
+const ciudadesCountry = new Set(sk.country.distinct('cities.cityId'));
+verificar('ciudades usadas en location que no están en country',
+          sk.location.distinct('city.cityId').filter(c => !ciudadesCountry.has(c)).length, 0);
+
+verificar('tiendas', sk.store.countDocuments(), 2);
+verificar('copias en total (sin cambios)', copiasPorTienda().reduce((a, t) => a + Number(t.split(': ')[1]), 0), 4581);
+verificar('tiendas y encargados con dirección, ciudad y país embebidos', sk.store.countDocuments({
+  'address.country.countryId': { $exists: true }, 'staff.address.country.countryId': { $exists: true } }), 2);
+verificar('documentos que aún tienen addressId / managerStaffId / staff.addressId',
+          sk.store.countDocuments({ $or: [
+            { addressId: { $exists: true } }, { managerStaffId: { $exists: true } },
+            { 'staff.addressId': { $exists: true } } ] }), 0);
+verificar('staff.active booleano', sk.store.countDocuments({ 'staff.active': { $type: 'bool' } }), 2);
+verificar('campos congelados intactos (inventoryId y filmId numéricos)', sk.store.aggregate([
+  { $unwind: '$inventories' },
+  { $match: { 'inventories.inventoryId': { $type: 'number' }, 'inventories.filmId': { $type: 'number' } } },
+  { $count: 'n' }]).toArray()[0].n, 4581);
+verificar('location intacta (se elimina al final del script común)', sk.location.countDocuments(), 603);
+
+sub('Documento final de una tienda (sin inventarios ni password)');
+printjson(sk.store.findOne({ storeId: 1 }, Object.assign({ _id: 0, inventories: 0 }, SIN_PASSWORD)));
+
+sub('Documento final de un país');
+printjson(sk.country.findOne({ countryId: 20 }, { _id: 0 }));
+
+
+// =====================================================================
+// PASO 4. CRUD sobre el modelo corregido
+// Se usan documentos de prueba (cityId, storeId y staffId 9001) que se
+// borran al final.
+// =====================================================================
+titulo('PASO 4. CRUD sobre el modelo corregido');
+
+const chile = sk.country.findOne({ country: 'Chile' });
+
+// ---------------------------------------------------------------- CREATE
+sub('C1. Crear una ciudad dentro de un país (en Oracle: INSERT en CITY con su FK a COUNTRY)');
+sk.country.updateOne({ countryId: chile.countryId },
+  { $push: { cities: { cityId: CIUDAD_PRUEBA, city: 'Ciudad de Prueba', lastUpdate: new Date() } } });
+verificar('ciudades de Chile', sk.country.findOne({ countryId: chile.countryId }).cities.length, 4);
+
+sub('C2. Crear una tienda con su dirección y su encargado embebidos');
+sk.store.insertOne({
+  storeId: TIENDA_PRUEBA,
+  address: { addressId: 9001, address: 'Calle de Prueba 456', address2: null, district: null,
+             postalCode: null, phone: null,
+             city: { cityId: CIUDAD_PRUEBA, city: 'Ciudad de Prueba' },
+             country: { countryId: chile.countryId, country: chile.country } },
+  staff: { staffId: ENCARGADO_PRUEBA, firstName: 'ENCARGADA', lastName: 'DE PRUEBA',
+           email: 'ENCARGADA.PRUEBA@sakilastaff.com', username: 'prueba', active: true,
+           picture: null, lastUpdate: new Date(),
+           address: { addressId: 9002, address: 'Pasaje de Prueba 789', address2: null, district: null,
+                      postalCode: null, phone: null,
+                      city: { cityId: CIUDAD_PRUEBA, city: 'Ciudad de Prueba' },
+                      country: { countryId: chile.countryId, country: chile.country } } },
+  inventories: [],
+  lastUpdate: new Date()
+});
+verificar('tienda de prueba creada', sk.store.countDocuments({ storeId: TIENDA_PRUEBA }), 1);
+
+sub('C3. El índice único rechaza el mismo cityId en otro país');
+try {
+  sk.country.updateOne({ country: 'Argentina' },
+    { $push: { cities: { cityId: CIUDAD_PRUEBA, city: 'Repetida', lastUpdate: new Date() } } });
+  print('REVISAR se aceptó un cityId repetido');
+} catch (e) {
+  print('OK      rechazado por ux_country_cities_cityId (código ' + e.code + ')');
+}
+
+// ------------------------------------------------------------------ READ
+sub('R1. Ciudades de un país: una sola lectura, sin JOIN entre CITY y COUNTRY');
+printjson(sk.country.findOne({ country: 'Chile' }, { _id: 0, country: 1, 'cities.cityId': 1, 'cities.city': 1 }));
+
+sub('R2. Países con más ciudades');
+const top = sk.country.aggregate([
+  { $project: { _id: 0, country: 1, ciudades: { $size: '$cities' } } },
+  { $sort: { ciudades: -1, country: 1 } },
+  { $limit: 5 }
+]).toArray();
+verificar('top 5', top.map(p => p.country + ' ' + p.ciudades),
+          ['India 60', 'China 53', 'United States 35', 'Japan 31', 'Mexico 30']);
+
+sub('R3. Dirección completa de cada tienda y su encargado, sin $lookup');
+printjson(sk.store.find({ storeId: { $ne: TIENDA_PRUEBA } }, {
+  _id: 0, storeId: 1, 'address.address': 1, 'address.city.city': 1, 'address.country.country': 1,
+  'staff.firstName': 1, 'staff.lastName': 1, 'staff.address.address': 1 }).sort({ storeId: 1 }).toArray());
+
+// ---------------------------------------------------------------- UPDATE
+sub('U1. Corregir el nombre de una ciudad (arrayFilters)');
+const resNombre = sk.country.updateOne({ countryId: chile.countryId },
+  { $set: { 'cities.$[c].city': 'Ciudad Corregida', 'cities.$[c].lastUpdate': new Date() } },
+  { arrayFilters: [{ 'c.cityId': CIUDAD_PRUEBA }] });
+verificar('ciudad renombrada', resNombre.modifiedCount, 1);
+verificar('nuevo nombre', sk.country.findOne({ 'cities.cityId': CIUDAD_PRUEBA },
+  { _id: 0, cities: { $elemMatch: { cityId: CIUDAD_PRUEBA } } }).cities[0].city, 'Ciudad Corregida');
+
+sub('U2. Cambiar al encargado de la tienda de prueba (se reemplaza el subdocumento staff)');
+const tiendaPrueba = sk.store.findOne({ storeId: TIENDA_PRUEBA });
+sk.store.updateOne({ storeId: TIENDA_PRUEBA }, { $set: {
+  staff: { staffId: ENCARGADO_PRUEBA + 1, firstName: 'NUEVO', lastName: 'ENCARGADO',
+           email: 'NUEVO.ENCARGADO@sakilastaff.com', username: 'nuevo', active: true,
+           picture: null, lastUpdate: new Date(), address: tiendaPrueba.staff.address },
+  lastUpdate: new Date() } });
+printjson(sk.store.findOne({ storeId: TIENDA_PRUEBA },
+  { _id: 0, storeId: 1, 'staff.staffId': 1, 'staff.firstName': 1, 'staff.lastName': 1 }));
+
+// ---------------------------------------------------------------- DELETE
+sub('D1. Borrar una ciudad solo si ninguna dirección la usa');
+// MongoDB no tiene FK: antes de borrar se revisa quién la usa, igual que
+// haría ON DELETE RESTRICT en Oracle. Se cuentan direcciones distintas (por
+// addressId): una misma dirección puede estar en location y, a la vez, ya
+// embebida en el cliente, la tienda o el encargado, y debe contar una sola vez.
+function direccionesDeCiudad(cityId) {
+  const ids = new Set();
+  sk.location.find({ 'city.cityId': cityId }, { _id: 0, addressId: 1 }).toArray()
+    .forEach(d => ids.add(d.addressId));
+  sk.customer.find({ 'address.city.cityId': cityId }, { _id: 0, 'address.addressId': 1 }).toArray()
+    .forEach(d => ids.add(d.address.addressId));
+  sk.store.find({ 'address.city.cityId': cityId }, { _id: 0, 'address.addressId': 1 }).toArray()
+    .forEach(d => ids.add(d.address.addressId));
+  sk.store.find({ 'staff.address.city.cityId': cityId }, { _id: 0, 'staff.address.addressId': 1 }).toArray()
+    .forEach(d => ids.add(d.staff.address.addressId));
+  return ids.size;
+}
+function borrarCiudad(cityId) {
+  const n = direccionesDeCiudad(cityId);
+  if (n > 0) {
+    print('no se borra la ciudad ' + cityId + ': ' + (n === 1 ? 'la usa 1 dirección' : 'la usan ' + n + ' direcciones'));
+    return false;
+  }
+  sk.country.updateOne({ 'cities.cityId': cityId }, { $pull: { cities: { cityId: cityId } } });
+  print('ciudad ' + cityId + ' borrada');
+  return true;
+}
+verificar('direcciones que usan Rancagua (cityId 428)', direccionesDeCiudad(428), 1);
+verificar('borrar Rancagua (cityId 428, la usa un cliente)', borrarCiudad(428), false);
+verificar('direcciones que usan la ciudad de prueba (tienda y encargada)', direccionesDeCiudad(CIUDAD_PRUEBA), 2);
+verificar('borrar la ciudad de prueba mientras la usa la tienda de prueba', borrarCiudad(CIUDAD_PRUEBA), false);
+
+sub('D2. Borrar la tienda de prueba y después su ciudad');
+verificar('tienda borrada', sk.store.deleteOne({ storeId: TIENDA_PRUEBA }).deletedCount, 1);
+verificar('borrar la ciudad de prueba (ya sin uso)', borrarCiudad(CIUDAD_PRUEBA), true);
+
+
+// =====================================================================
+// PASO 5. Estado final
+// =====================================================================
+titulo('PASO 5. Estado final (debe coincidir con el PASO 3)');
+verificar('store', sk.store.countDocuments(), 2);
+verificar('copias por tienda', copiasPorTienda(), ['tienda 1: 2270', 'tienda 2: 2311']);
+verificar('country', sk.country.countDocuments(), 109);
+verificar('ciudades al final', totalCiudades(), 600);
+verificar('location (pendiente del drop final)', sk.location.countDocuments(), 603);
+verificar('documentos de prueba restantes',
+          sk.store.countDocuments({ storeId: TIENDA_PRUEBA }) +
+          sk.country.countDocuments({ 'cities.cityId': CIUDAD_PRUEBA }), 0);
+print('\nFin de CATALINA_store_location.js');
+})();
+
+// =====================================================================
+// PARTE 2. gabriel/GABRIEL_customer.js (Gabriel Sandoval)
+// =====================================================================
+(function () {
+// =====================================================================
+// GABRIEL_customer.js
+// BDY1103 Taller de Base de Datos · 003D · G01 · EP3 · Gabriel Sandoval
+//
+// Tarea del curso: "Operaciones para corregir Lógica".
+//
+// Colección propia (la única que este script modifica):
+//   customer
+// Colecciones que solo lee (contrato: no se tocan):
+//   location -> addressId y sus campos (para copiar la dirección)
+//
+// Campos congelados que lee Simón y que este script NO renombra ni mueve:
+//   customer.rentals[].rentalId, customer.rentals[].inventoryId
+//
+// Ejecutar desde la carpeta gabriel/:
+//   mongosh "mongodb://localhost:27017" --file GABRIEL_customer.js
+// o dentro de mongosh:
+//   load("D:/.../EA3/gabriel/GABRIEL_customer.js")
+//
+// El script recarga customer desde el JSON original al empezar, así que se
+// puede correr las veces que se quiera con el mismo resultado.
+// =====================================================================
+
+const DB_NAME = 'sakila';
+const fs = require('fs');
+const path = require('path');
+
+// Ruta al JSON original. Si mongosh no expone __dirname, se usa la carpeta
+// actual; en ese caso hay que ejecutar el script parado en gabriel/.
+const BASE = (typeof __dirname !== 'undefined') ? __dirname : process.cwd();
+const RUTA_CUSTOMER = path.join(BASE, 'Sakila DB - Mongo', 'sakila.customer.json');
+
+const sk = db.getSiblingDB(DB_NAME);
+
+// IDs de los documentos de prueba del CRUD. Los clientes de Sakila llegan a 599,
+// así que 9001 está libre. Los rentalId y paymentId llegan a 16049 y el 9001 ya
+// existe en los dos (arriendo del cliente 440, pago del cliente 333): para el
+// arriendo y el pago de prueba se usa 90001.
+const CLIENTE_PRUEBA = 9001;
+const ARRIENDO_PRUEBA = 90001;
+const PAGO_PRUEBA = 90001;
+// Pagos de prueba que dejó la EP2 en el cliente 1 (no existen en Oracle).
+const PAGOS_EP2 = [100001, 100002];
+
+function titulo(t) {
+  print('\n' + '='.repeat(72) + '\n' + t + '\n' + '='.repeat(72));
+}
+function sub(t) {
+  print('\n--- ' + t);
+}
+function verificar(nombre, obtenido, esperado) {
+  const ok = JSON.stringify(obtenido) === JSON.stringify(esperado);
+  print((ok ? 'OK      ' : 'REVISAR ') + nombre + ': ' + JSON.stringify(obtenido) +
+        (ok ? '' : '  (esperado ' + JSON.stringify(esperado) + ')'));
+}
+// Suma el tamaño de un arreglo embebido en todos los clientes.
+function totalEmbebidos(campo, filtro) {
+  const r = sk.customer.aggregate([
+    { $match: filtro || {} },
+    { $group: { _id: null, t: { $sum: { $size: { $ifNull: ['$' + campo, []] } } } } }
+  ]).toArray();
+  return r.length ? r[0].t : 0;
+}
+function contar(pipeline) {
+  const r = sk.customer.aggregate(pipeline.concat([{ $count: 'n' }])).toArray();
+  return r.length ? r[0].n : 0;
+}
+// Un pago "sin arriendo" tiene rentalId null o no lo tiene ($lte null cubre ambos).
+const SIN_ARRIENDO = p => ({ $lte: [p + '.rentalId', null] });
+
+
+// =====================================================================
+// PASO 0. Recarga de customer desde el JSON del mapeo automático
+// =====================================================================
+titulo('PASO 0. Recarga de customer desde ' + RUTA_CUSTOMER);
+
+if (sk.location.countDocuments() !== 603) {
+  throw new Error('Falta location (603 direcciones). Importa sakila.location.json antes de correr este script.');
+}
+sk.customer.drop();
+sk.customer.insertMany(EJSON.parse(fs.readFileSync(RUTA_CUSTOMER, 'utf8')));
+verificar('clientes cargados', sk.customer.countDocuments(), 599);
+
+
+// =====================================================================
+// PASO 1. Diagnóstico: los problemas de lógica del mapeo automático
+// =====================================================================
+titulo('PASO 1. Diagnóstico del mapeo automático (ANTES)');
+
+sub('Un cliente tal como vino del mapeo (1 arriendo y 1 pago de muestra)');
+printjson(sk.customer.findOne({ customerId: 1 },
+  { _id: 0, customerId: 1, firstName: 1, lastName: 1, active: 1, addressId: 1,
+    rentals: { $slice: 1 }, payments: { $slice: 1 } }));
+print('-> El arriendo y su pago van en arreglos separados, unidos solo por rentalId,');
+print('   y los dos repiten customerId y un lastUpdate de la fecha de carga.');
+
+sub('Arriendos y pagos');
+verificar('arriendos embebidos en rentals[]', totalEmbebidos('rentals'), 16044);
+verificar('pagos embebidos en payments[]', totalEmbebidos('payments'), 16051);
+verificar('pagos sin arriendo', contar([
+  { $unwind: '$payments' }, { $match: { $expr: SIN_ARRIENDO('$payments') } }]), 7);
+verificar('pagos de prueba de la EP2 (cliente 1, paymentId 100001 y 100002)', contar([
+  { $unwind: '$payments' }, { $match: { 'payments.paymentId': { $in: PAGOS_EP2 } } }]), 2);
+print('-> Oracle tiene 16.049 pagos. Sobran los 2 de prueba que dejó la EP2.');
+
+sub('¿Cuántos pagos tiene cada arriendo?');
+printjson(sk.customer.aggregate([
+  { $unwind: '$rentals' },
+  { $project: { n: { $size: { $filter: {
+      input: '$payments', as: 'p', cond: { $eq: ['$$p.rentalId', '$rentals.rentalId'] } } } } } },
+  { $group: { _id: '$n', arriendos: { $sum: 1 } } },
+  { $project: { _id: 0, pagosPorArriendo: '$_id', arriendos: 1 } }
+]).toArray());
+print('-> Exactamente uno: el pago puede ir dentro de su arriendo sin perder nada.');
+
+sub('Datos repetidos y tipos');
+verificar('copias de customerId dentro de rentals[] y payments[]',
+          contar([{ $unwind: '$rentals' }, { $match: { 'rentals.customerId': { $exists: true } } }]) +
+          contar([{ $unwind: '$payments' }, { $match: { 'payments.customerId': { $exists: true } } }]), 32095);
+verificar('active guardado como texto', sk.customer.countDocuments({ active: { $type: 'string' } }), 599);
+printjson(sk.customer.aggregate([
+  { $group: { _id: '$active', clientes: { $sum: 1 } } }, { $sort: { _id: -1 } }]).toArray());
+
+sub('Dirección: el cliente solo guarda addressId, la dirección está en location');
+verificar('clientes cuyo addressId existe en location', contar([
+  { $lookup: { from: 'location', localField: 'addressId', foreignField: 'addressId', as: 'l' } },
+  { $match: { l: { $size: 1 } } }]), 599);
+verificar('direcciones compartidas entre clientes', sk.customer.aggregate([
+  { $group: { _id: '$addressId', n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }]).toArray().length, 0);
+print('-> Cada dirección la usa un solo cliente (1:1): embeberla no duplica datos.');
+
+sub('Copias que siguen fuera (sin returnDate): igual que en Oracle');
+verificar('arriendos sin devolver', contar([
+  { $unwind: '$rentals' }, { $match: { 'rentals.returnDate': null } }]), 183);
+
+
+// =====================================================================
+// PASO 2. Corrección de la lógica
+// =====================================================================
+titulo('PASO 2. Corrección de la lógica (DELETE y UPDATE)');
+
+sub('2.1 Borrar los 2 pagos de prueba de la EP2 ($pull)');
+const resPull = sk.customer.updateOne(
+  { customerId: 1 }, { $pull: { payments: { paymentId: { $in: PAGOS_EP2 } } } });
+verificar('cliente 1 modificado', resPull.modifiedCount, 1);
+verificar('pagos tras el borrado', totalEmbebidos('payments'), 16049);
+
+sub('2.2 Pago dentro de su arriendo, pagos sin arriendo aparte y active booleano');
+// Por cada arriendo se busca su único pago en payments[] y se guarda como
+// rentals[].payment. Los 5 pagos reales sin arriendo van a pagosSinArriendo[]
+// (en la EP2 eran el hallazgo H1: no se pierden, quedan visibles para auditar).
+// No se copian customerId ni los lastUpdate de la carga: el cliente ya es el
+// documento que los contiene.
+const resLogica = sk.customer.updateMany({}, [
+  { $set: {
+      rentals: {
+        $map: {
+          input: '$rentals', as: 'r',
+          in: { $let: {
+            vars: { p: { $arrayElemAt: [{ $filter: {
+              input: '$payments', as: 'p', cond: { $eq: ['$$p.rentalId', '$$r.rentalId'] } } }, 0] } },
+            in: {
+              rentalId:    '$$r.rentalId',
+              inventoryId: '$$r.inventoryId',
+              rentalDate:  '$$r.rentalDate',
+              returnDate:  '$$r.returnDate',
+              staffId:     '$$r.staffId',
+              payment: { $cond: [
+                { $eq: [{ $type: '$$p' }, 'missing'] }, null,
+                { paymentId: '$$p.paymentId', staffId: '$$p.staffId',
+                  amount: '$$p.amount', paymentDate: '$$p.paymentDate' } ] }
+            } } }
+        }
+      },
+      pagosSinArriendo: {
+        $map: {
+          input: { $filter: { input: '$payments', as: 'p', cond: SIN_ARRIENDO('$$p') } },
+          as: 'p',
+          in: { paymentId: '$$p.paymentId', staffId: '$$p.staffId',
+                amount: '$$p.amount', paymentDate: '$$p.paymentDate' }
+        }
+      },
+      active: { $eq: ['$active', '1'] }
+  } },
+  { $unset: ['payments'] }
+]);
+verificar('clientes corregidos', resLogica.modifiedCount, 599);
+
+sub('2.3 Dirección embebida en el cliente, leída desde location (sin modificarla)');
+// Se guarda la dirección con su ciudad y país. Los ids (cityId, countryId)
+// apuntan a la colección geográfica de Catalina; el nombre se copia para leer
+// al cliente completo sin $lookup. " " (herencia de Oracle) pasa a null.
+const enBlancoANull = campo => ({ $cond: [
+  { $eq: [{ $trim: { input: { $ifNull: [campo, ''] } } }, ''] }, null, campo] });
+sk.customer.aggregate([
+  { $lookup: { from: 'location', localField: 'addressId', foreignField: 'addressId', as: 'loc' } },
+  { $set: { loc: { $arrayElemAt: ['$loc', 0] } } },
+  { $project: {
+      _id: 1,
+      address: {
+        addressId:  '$loc.addressId',
+        address:    '$loc.address',
+        address2:   enBlancoANull('$loc.address2'),
+        district:   enBlancoANull('$loc.district'),
+        postalCode: enBlancoANull('$loc.postalCode'),
+        phone:      enBlancoANull('$loc.phone'),
+        city:    { cityId: '$loc.city.cityId', city: '$loc.city.city' },
+        country: { countryId: '$loc.city.country.countryId', country: '$loc.city.country.country' }
+      } } },
+  { $merge: { into: 'customer', on: '_id', whenMatched: 'merge', whenNotMatched: 'fail' } }
+]);
+const resDir = sk.customer.updateMany({ addressId: { $exists: true } }, { $unset: { addressId: '' } });
+verificar('clientes con la dirección embebida', resDir.modifiedCount, 599);
+
+sub('Índices');
+sk.customer.createIndex({ customerId: 1 }, { unique: true, name: 'ux_customer_customerId' });
+sk.customer.createIndex({ storeId: 1, active: 1 }, { name: 'ix_customer_store_active' });
+sk.customer.createIndex({ 'rentals.rentalId': 1 }, { name: 'ix_customer_rentals_rentalId' });
+sk.customer.createIndex({ 'rentals.returnDate': 1 }, { name: 'ix_customer_rentals_returnDate' });
+print('índices creados en customer');
+
+
+// =====================================================================
+// PASO 3. Verificación del modelo corregido (DESPUÉS)
+// =====================================================================
+titulo('PASO 3. Verificación del modelo corregido (DESPUÉS)');
+
+verificar('clientes', sk.customer.countDocuments(), 599);
+verificar('arriendos (sin cambios)', totalEmbebidos('rentals'), 16044);
+verificar('arriendos con su pago dentro', contar([
+  { $unwind: '$rentals' }, { $match: { 'rentals.payment.paymentId': { $exists: true } } }]), 16044);
+verificar('pagos sin arriendo (los 5 de Oracle)', totalEmbebidos('pagosSinArriendo'), 5);
+verificar('clientes con pagos sin arriendo',
+          sk.customer.distinct('customerId', { 'pagosSinArriendo.0': { $exists: true } }), [16, 259, 401, 546, 577]);
+const montoTotal = sk.customer.aggregate([
+  { $project: { m: { $add: [
+      { $sum: '$rentals.payment.amount' }, { $sum: '$pagosSinArriendo.amount' }] } } },
+  { $group: { _id: null, total: { $sum: '$m' } } },
+  { $project: { _id: 0, total: { $round: ['$total', 2] } } }
+]).toArray()[0].total;
+verificar('pagos en total (dentro de su arriendo + sin arriendo)',
+          contar([{ $unwind: '$rentals' }, { $match: { 'rentals.payment.paymentId': { $exists: true } } }]) +
+          totalEmbebidos('pagosSinArriendo'), 16049);
+verificar('monto total cobrado (igual a SUM(amount) de PAYMENT en Oracle)', montoTotal, 67416.51);
+verificar('rentalId repetidos', totalEmbebidos('rentals') - sk.customer.distinct('rentals.rentalId').length, 0);
+verificar('arriendos que conservan inventoryId (campo congelado)', contar([
+  { $unwind: '$rentals' }, { $match: { 'rentals.inventoryId': { $type: 'number' } } }]), 16044);
+verificar('documentos que aún tienen payments / addressId / customerId repetido',
+          sk.customer.countDocuments({ $or: [
+            { payments: { $exists: true } }, { addressId: { $exists: true } },
+            { 'rentals.customerId': { $exists: true } } ] }), 0);
+verificar('active booleano', sk.customer.countDocuments({ active: { $type: 'bool' } }), 599);
+verificar('clientes activos / inactivos',
+          [sk.customer.countDocuments({ active: true }), sk.customer.countDocuments({ active: false })], [584, 15]);
+verificar('clientes con ciudad y país embebidos', sk.customer.countDocuments({
+  'address.city.cityId': { $exists: true }, 'address.country.countryId': { $exists: true } }), 599);
+verificar('direcciones con district o phone en blanco (" ")', sk.customer.countDocuments({
+  $or: [{ 'address.district': ' ' }, { 'address.phone': ' ' }] }), 0);
+
+sub('Documento final de un cliente (1 arriendo de muestra)');
+printjson(sk.customer.findOne({ customerId: 1 }, { _id: 0, rentals: { $slice: 1 } }));
+
+
+// =====================================================================
+// PASO 4. CRUD sobre el modelo corregido
+// Se usan documentos de prueba (customerId 9001, rentalId y paymentId 90001)
+// que se borran al final.
+// =====================================================================
+titulo('PASO 4. CRUD sobre el modelo corregido');
+
+// ---------------------------------------------------------------- CREATE
+sub('C1. Crear un cliente con su dirección embebida (en Oracle: INSERT en ADDRESS y en CUSTOMER)');
+sk.customer.insertOne({
+  customerId: CLIENTE_PRUEBA,
+  storeId: 1,
+  firstName: 'CLIENTE',
+  lastName: 'DE PRUEBA',
+  email: 'CLIENTE.PRUEBA@sakilacustomer.org',
+  active: true,
+  createDate: new Date(),
+  lastUpdate: new Date(),
+  address: {
+    addressId: 9001, address: 'Avenida de Prueba 123', address2: null, district: null,
+    postalCode: '2820000', phone: null,
+    city: { cityId: 428, city: 'Rancagua' },
+    country: { countryId: 22, country: 'Chile' }
+  },
+  rentals: [],
+  pagosSinArriendo: []
+});
+verificar('cliente de prueba creado', sk.customer.countDocuments({ customerId: CLIENTE_PRUEBA }), 1);
+
+sub('C2. Registrar un arriendo nuevo, todavía sin devolver ni pagar ($push)');
+sk.customer.updateOne({ customerId: CLIENTE_PRUEBA }, { $push: { rentals: {
+  rentalId: ARRIENDO_PRUEBA, inventoryId: 1, rentalDate: new Date(),
+  returnDate: null, staffId: 1, payment: null } } });
+verificar('arriendos del cliente de prueba', sk.customer.findOne({ customerId: CLIENTE_PRUEBA }).rentals.length, 1);
+
+sub('C3. El índice único rechaza un customerId repetido');
+try {
+  sk.customer.insertOne({ customerId: CLIENTE_PRUEBA, firstName: 'DUPLICADO' });
+  print('REVISAR se aceptó un customerId repetido');
+} catch (e) {
+  print('OK      rechazado por ux_customer_customerId (código ' + e.code + ')');
+}
+
+// ------------------------------------------------------------------ READ
+sub('R1. Clientes con copias sin devolver (en Oracle: CUSTOMER JOIN RENTAL WHERE return_date IS NULL)');
+const filtroReal = { customerId: { $ne: CLIENTE_PRUEBA } };
+const pendientes = sk.customer.aggregate([
+  { $match: filtroReal },
+  { $project: { _id: 0, customerId: 1, firstName: 1, lastName: 1,
+      sinDevolver: { $size: { $filter: { input: '$rentals', as: 'r', cond: { $eq: ['$$r.returnDate', null] } } } } } },
+  { $match: { sinDevolver: { $gt: 0 } } },
+  { $sort: { sinDevolver: -1, customerId: 1 } }
+]).toArray();
+verificar('clientes con copias sin devolver', pendientes.length, 159);
+verificar('arriendos sin devolver (R1)', pendientes.reduce((a, d) => a + d.sinDevolver, 0), 183);
+printjson(pendientes.slice(0, 5));
+
+sub('R2. Cuánto pagó cada cliente: los pagos ya están dentro del cliente, sin JOIN con PAYMENT');
+const pagado = sk.customer.aggregate([
+  { $match: filtroReal },
+  { $project: { _id: 0, customerId: 1, firstName: 1, lastName: 1,
+      totalPagado: { $round: [{ $add: [
+        { $sum: '$rentals.payment.amount' }, { $sum: '$pagosSinArriendo.amount' }] }, 2] } } },
+  { $sort: { totalPagado: -1, customerId: 1 } },
+  { $limit: 5 }
+]).toArray();
+verificar('cliente que más pagó', [pagado[0].firstName + ' ' + pagado[0].lastName, pagado[0].totalPagado], ['KARL SEAL', 221.55]);
+printjson(pagado);
+
+sub('R3. Clientes por tienda, activos e inactivos');
+const porTienda = sk.customer.aggregate([
+  { $match: filtroReal },
+  { $group: { _id: '$storeId',
+      activos:   { $sum: { $cond: ['$active', 1, 0] } },
+      inactivos: { $sum: { $cond: ['$active', 0, 1] } } } },
+  { $sort: { _id: 1 } },
+  { $project: { _id: 0, storeId: '$_id', activos: 1, inactivos: 1 } }
+]).toArray();
+verificar('clientes por tienda (activos / inactivos)',
+          porTienda.map(t => 'tienda ' + t.storeId + ': ' + t.activos + ' / ' + t.inactivos),
+          ['tienda 1: 318 / 8', 'tienda 2: 266 / 7']);
+printjson(porTienda);
+
+sub('R4. Ficha de un cliente en una sola lectura (en Oracle: 6 tablas con JOIN: CUSTOMER, ADDRESS, CITY, COUNTRY, RENTAL y PAYMENT)');
+printjson(sk.customer.findOne({ customerId: 1 }, {
+  _id: 0, firstName: 1, lastName: 1, active: 1,
+  'address.address': 1, 'address.city.city': 1, 'address.country.country': 1,
+  rentals: { $slice: -2 } }));
+
+// ---------------------------------------------------------------- UPDATE
+sub('U1. Registrar la devolución y el pago del arriendo de prueba (arrayFilters)');
+const ahora = new Date();
+const resDev = sk.customer.updateOne(
+  { customerId: CLIENTE_PRUEBA },
+  { $set: {
+      'rentals.$[r].returnDate': ahora,
+      'rentals.$[r].payment': { paymentId: PAGO_PRUEBA, staffId: 1, amount: 2.99, paymentDate: ahora },
+      lastUpdate: ahora } },
+  { arrayFilters: [{ 'r.rentalId': ARRIENDO_PRUEBA }] });
+verificar('arriendo actualizado', resDev.modifiedCount, 1);
+const arr = sk.customer.findOne({ customerId: CLIENTE_PRUEBA }).rentals[0];
+verificar('arriendo devuelto y pagado', [arr.returnDate !== null, arr.payment.amount], [true, 2.99]);
+
+sub('U2. Dar de baja al cliente (active pasa a false, ya es booleano)');
+sk.customer.updateOne({ customerId: CLIENTE_PRUEBA }, { $set: { active: false, lastUpdate: new Date() } });
+verificar('cliente de prueba inactivo', sk.customer.findOne({ customerId: CLIENTE_PRUEBA }).active, false);
+
+// ---------------------------------------------------------------- DELETE
+sub('D1. Borrar un cliente solo si no tiene copias sin devolver');
+// MongoDB no tiene FK ni ON DELETE RESTRICT: la regla la aplica quien borra,
+// igual que el package CUSTOMERS de la EP2.
+function borrarCliente(customerId) {
+  const c = sk.customer.findOne({ customerId: customerId }, { rentals: 1 });
+  if (!c) { print('el cliente ' + customerId + ' no existe'); return false; }
+  const n = c.rentals.filter(r => r.returnDate === null).length;
+  if (n > 0) {
+    print('no se borra el cliente ' + customerId + ': tiene ' + n + ' copias sin devolver');
+    return false;
+  }
+  sk.customer.deleteOne({ customerId: customerId });
+  print('cliente ' + customerId + ' borrado');
+  return true;
+}
+verificar('borrar cliente 75 (tiene 3 copias sin devolver)', borrarCliente(75), false);
+
+sub('D2. Quitar el arriendo de prueba ($pull) y borrar el cliente de prueba');
+sk.customer.updateOne({ customerId: CLIENTE_PRUEBA }, { $pull: { rentals: { rentalId: ARRIENDO_PRUEBA } } });
+verificar('arriendos del cliente de prueba tras $pull', sk.customer.findOne({ customerId: CLIENTE_PRUEBA }).rentals.length, 0);
+verificar('borrar cliente de prueba', borrarCliente(CLIENTE_PRUEBA), true);
+
+
+// =====================================================================
+// PASO 5. Estado final
+// =====================================================================
+titulo('PASO 5. Estado final (debe coincidir con el PASO 3)');
+verificar('clientes al final', sk.customer.countDocuments(), 599);
+verificar('arriendos al final', totalEmbebidos('rentals'), 16044);
+verificar('pagos al final (16.044 dentro de su arriendo + 5 sin arriendo)',
+          contar([{ $unwind: '$rentals' }, { $match: { 'rentals.payment.paymentId': { $exists: true } } }]) +
+          totalEmbebidos('pagosSinArriendo'), 16049);
+verificar('documentos de prueba restantes', sk.customer.countDocuments({ customerId: CLIENTE_PRUEBA }), 0);
+print('\nFin de GABRIEL_customer.js');
+})();
+
+// =====================================================================
+// PARTE 3. simon/SIMON_film.js (Simón Inostroza)
+// =====================================================================
+(function () {
+// =====================================================================
+// SIMON_film.js
+// BDY1103 Taller de Base de Datos · 003D · G01 · EP3 · Simón Inostroza
+//
+// Tarea del curso: "Operaciones para corregir Relaciones M-M".
+//
+// Colecciones propias (las únicas que este script modifica):
+//   film, actor, category, language
+// Colecciones que solo lee (contrato: no se tocan):
+//   store    -> inventories[].inventoryId, inventories[].filmId
+//   customer -> rentals[].inventoryId
+//
+// Ejecutar desde la carpeta simon/:
+//   mongosh "mongodb://localhost:27017" --file SIMON_film.js
+// o dentro de mongosh:
+//   load("D:/.../EA3/simon/SIMON_film.js")
+//
+// El script recarga film desde el JSON original al empezar, así que se
+// puede correr las veces que se quiera con el mismo resultado.
+// =====================================================================
+
+const DB_NAME = 'sakila';
+const fs = require('fs');
+const path = require('path');
+
+// Ruta al JSON original. Si mongosh no expone __dirname, se usa la carpeta
+// actual; en ese caso hay que ejecutar el script parado en simon/.
+const BASE = (typeof __dirname !== 'undefined') ? __dirname : process.cwd();
+const RUTA_FILM = path.join(BASE, 'Sakila DB - Mongo', 'sakila.film.json');
+
+const sk = db.getSiblingDB(DB_NAME);
+
+// IDs de los documentos de prueba del CRUD. Quedan fuera del rango de Sakila.
+const ACTOR_PRUEBA = 9001;
+const FILM_PRUEBA = 9001;
+
+function titulo(t) {
+  print('\n' + '='.repeat(72) + '\n' + t + '\n' + '='.repeat(72));
+}
+function sub(t) {
+  print('\n--- ' + t);
+}
+function verificar(nombre, obtenido, esperado) {
+  const ok = JSON.stringify(obtenido) === JSON.stringify(esperado);
+  print((ok ? 'OK      ' : 'REVISAR ') + nombre + ': ' + JSON.stringify(obtenido) +
+        (ok ? '' : '  (esperado ' + JSON.stringify(esperado) + ')'));
+}
+function totalActoresEmbebidos(campo) {
+  const r = sk.film.aggregate([
+    { $group: { _id: null, t: { $sum: { $size: { $ifNull: ['$' + campo, []] } } } } }
+  ]).toArray();
+  return r.length ? r[0].t : 0;
+}
+
+
+// =====================================================================
+// PASO 0. Recarga de film desde el JSON del mapeo automático
+// =====================================================================
+titulo('PASO 0. Recarga de film desde ' + RUTA_FILM);
+
+['film', 'actor', 'category', 'language'].forEach(c => sk.getCollection(c).drop());
+
+const docsFilm = EJSON.parse(fs.readFileSync(RUTA_FILM, 'utf8'));
+sk.film.insertMany(docsFilm);
+verificar('películas cargadas', sk.film.countDocuments(), 1000);
+
+
+// =====================================================================
+// PASO 1. Diagnóstico: cómo dejó el mapeo automático las relaciones M-M
+// =====================================================================
+titulo('PASO 1. Diagnóstico del mapeo automático (ANTES)');
+
+sub('Una entrada de filmActors tal como vino del mapeo');
+printjson(sk.film.findOne({ filmId: 1 }, { _id: 0, title: 1, filmActors: { $slice: 1 } }));
+print('-> actorId aparece dos veces, filmId repite el de la película y lastUpdate');
+print('   es el de la tabla puente FILM_ACTOR, que no le sirve al negocio.');
+
+sub('Relación película-actor (M-M)');
+verificar('entradas en filmActors', totalActoresEmbebidos('filmActors'), 5462);
+verificar('actores distintos', sk.film.distinct('filmActors.actorId').length, 200);
+verificar('películas sin el campo filmActors',
+          sk.film.countDocuments({ filmActors: { $exists: false } }), 3);
+print('-> No existe una colección actor: un actor sin películas no se puede guardar.');
+
+sub('Relación película-categoría');
+verificar('películas con más o menos de 1 categoría',
+          sk.film.countDocuments({ $expr: { $ne: [{ $size: '$filmCategories' }, 1] } }), 0);
+verificar('categorías distintas', sk.film.distinct('filmCategories.categoryId').length, 16);
+print('-> filmCategories es un arreglo, pero todas las películas tienen exactamente 1.');
+
+sub('Idiomas');
+verificar('idiomas distintos en film', sk.film.distinct('language.name'), ['English             ']);
+print('-> Oracle tiene 6 idiomas (LANGUAGE). Los otros 5 se perdieron en el mapeo porque');
+print('   ninguna película los usa. El nombre arrastra los espacios del CHAR(20) de Oracle.');
+
+sub('Tipos de dato');
+verificar('releaseYear guardado como texto', sk.film.countDocuments({ releaseYear: { $type: 'string' } }), 1000);
+verificar('specialFeatures guardado como texto', sk.film.countDocuments({ specialFeatures: { $type: 'string' } }), 1000);
+
+
+// =====================================================================
+// PASO 2. CREATE: colecciones de catálogo actor, category y language
+// =====================================================================
+titulo('PASO 2. Colecciones de catálogo (CREATE)');
+
+sub('actor: se extrae desde filmActors.actor, un documento por actorId');
+sk.film.aggregate([
+  { $unwind: '$filmActors' },
+  { $replaceRoot: { newRoot: '$filmActors.actor' } },
+  { $group: {
+      _id: '$actorId',
+      firstName:  { $first: '$firstName' },
+      lastName:   { $first: '$lastName' },
+      lastUpdate: { $first: '$lastUpdate' } } },
+  { $project: { _id: 0, actorId: '$_id', firstName: 1, lastName: 1, lastUpdate: 1 } },
+  { $sort: { actorId: 1 } },
+  { $out: 'actor' }
+]);
+verificar('actores en la colección actor', sk.actor.countDocuments(), 200);
+
+sub('category: se extrae desde filmCategories.category');
+sk.film.aggregate([
+  { $unwind: '$filmCategories' },
+  { $replaceRoot: { newRoot: '$filmCategories.category' } },
+  { $group: {
+      _id: '$categoryId',
+      name:       { $first: '$name' },
+      lastUpdate: { $first: '$lastUpdate' } } },
+  { $project: { _id: 0, categoryId: '$_id', name: 1, lastUpdate: 1 } },
+  { $sort: { categoryId: 1 } },
+  { $out: 'category' }
+]);
+verificar('categorías en la colección category', sk.category.countDocuments(), 16);
+
+sub('language: el idioma que vino en film, con el nombre recortado');
+sk.film.aggregate([
+  { $group: {
+      _id: '$language.languageId',
+      name:       { $first: { $trim: { input: '$language.name' } } },
+      lastUpdate: { $first: '$language.lastUpdate' } } },
+  { $project: { _id: 0, languageId: '$_id', name: 1, lastUpdate: 1 } },
+  { $out: 'language' }
+]);
+
+sub('language: traspaso de los 5 idiomas que faltaban (LANGUAGE de Oracle, ids 2 a 6)');
+const fechaOracle = new Date('2006-02-15T05:02:19Z');
+sk.language.insertMany([
+  { languageId: 2, name: 'Italian',  lastUpdate: fechaOracle },
+  { languageId: 3, name: 'Japanese', lastUpdate: fechaOracle },
+  { languageId: 4, name: 'Mandarin', lastUpdate: fechaOracle },
+  { languageId: 5, name: 'French',   lastUpdate: fechaOracle },
+  { languageId: 6, name: 'German',   lastUpdate: fechaOracle }
+]);
+verificar('idiomas en la colección language', sk.language.countDocuments(), 6);
+
+
+// =====================================================================
+// PASO 3. UPDATE: corrección de los documentos de film
+// =====================================================================
+titulo('PASO 3. Corrección de film (UPDATE con pipeline)');
+
+// Patrón de referencia extendida: la película guarda el id y el nombre de sus
+// actores y de su categoría. Así el reparto se lee en una sola consulta, sin
+// $lookup, y el catálogo maestro queda en actor y category.
+const resCorreccion = sk.film.updateMany({}, [
+  { $set: {
+      actors: {
+        $map: {
+          input: { $ifNull: ['$filmActors', []] },
+          as: 'fa',
+          in: {
+            actorId:   '$$fa.actor.actorId',
+            firstName: '$$fa.actor.firstName',
+            lastName:  '$$fa.actor.lastName'
+          }
+        }
+      },
+      category: {
+        $let: {
+          vars: { fc: { $arrayElemAt: ['$filmCategories', 0] } },
+          in: { categoryId: '$$fc.category.categoryId', name: '$$fc.category.name' }
+        }
+      },
+      language: {
+        languageId: '$language.languageId',
+        name: { $trim: { input: '$language.name' } }
+      },
+      releaseYear:     { $toInt: '$releaseYear' },
+      specialFeatures: { $split: ['$specialFeatures', ','] }
+  } },
+  // En un pipeline, $set sobre un subdocumento existente mezcla campos en vez
+  // de reemplazarlo: por eso language.lastUpdate se quita aquí explícitamente.
+  { $unset: ['filmActors', 'filmCategories', 'languageId', 'language.lastUpdate'] }
+]);
+verificar('películas corregidas', resCorreccion.modifiedCount, 1000);
+
+sub('Índices');
+sk.film.createIndex({ filmId: 1 }, { unique: true, name: 'ux_film_filmId' });
+sk.film.createIndex({ 'actors.actorId': 1 }, { name: 'ix_film_actors_actorId' });
+sk.film.createIndex({ 'category.categoryId': 1 }, { name: 'ix_film_category' });
+sk.film.createIndex({ title: 1 }, { name: 'ix_film_title' });
+sk.actor.createIndex({ actorId: 1 }, { unique: true, name: 'ux_actor_actorId' });
+sk.category.createIndex({ categoryId: 1 }, { unique: true, name: 'ux_category_categoryId' });
+sk.category.createIndex({ name: 1 }, { unique: true, name: 'ux_category_name' });
+sk.language.createIndex({ languageId: 1 }, { unique: true, name: 'ux_language_languageId' });
+sk.language.createIndex({ name: 1 }, { unique: true, name: 'ux_language_name' });
+print('índices creados en film, actor, category y language');
+
+
+// =====================================================================
+// PASO 4. Verificación del modelo corregido (DESPUÉS)
+// =====================================================================
+titulo('PASO 4. Verificación del modelo corregido (DESPUÉS)');
+
+verificar('películas', sk.film.countDocuments(), 1000);
+verificar('relaciones película-actor conservadas', totalActoresEmbebidos('actors'), 5462);
+verificar('películas sin actores (las mismas 3)', sk.film.countDocuments({ actors: { $size: 0 } }), 3);
+verificar('documentos que aún tienen filmActors / filmCategories / languageId',
+          sk.film.countDocuments({ $or: [
+            { filmActors: { $exists: true } },
+            { filmCategories: { $exists: true } },
+            { languageId: { $exists: true } } ] }), 0);
+verificar('releaseYear numérico', sk.film.countDocuments({ releaseYear: { $type: 'int' } }), 1000);
+verificar('specialFeatures como arreglo', sk.film.countDocuments({ specialFeatures: { $type: 'array' } }), 1000);
+verificar('idiomas usados en film', sk.film.distinct('language.name'), ['English']);
+verificar('language embebido solo con languageId y name',
+          sk.film.countDocuments({ 'language.lastUpdate': { $exists: true } }), 0);
+verificar('películas con category embebida', sk.film.countDocuments({ 'category.categoryId': { $exists: true } }), 1000);
+
+sub('Integridad entre film y los catálogos (MongoDB no tiene FK: se verifica a mano)');
+const actoresInconsistentes = sk.film.aggregate([
+  { $unwind: '$actors' },
+  { $lookup: { from: 'actor', localField: 'actors.actorId', foreignField: 'actorId', as: 'm' } },
+  { $match: { $expr: { $or: [
+      { $eq: [{ $size: '$m' }, 0] },
+      { $ne: ['$actors.firstName', { $arrayElemAt: ['$m.firstName', 0] }] },
+      { $ne: ['$actors.lastName',  { $arrayElemAt: ['$m.lastName', 0] }] } ] } } },
+  { $count: 'n' }
+]).toArray();
+verificar('actores de film ausentes o distintos en actor',
+          actoresInconsistentes.length ? actoresInconsistentes[0].n : 0, 0);
+
+const categoriasHuerfanas = sk.film.aggregate([
+  { $lookup: { from: 'category', localField: 'category.categoryId', foreignField: 'categoryId', as: 'm' } },
+  { $match: { m: { $size: 0 } } },
+  { $count: 'n' }
+]).toArray();
+verificar('películas con categoría inexistente',
+          categoriasHuerfanas.length ? categoriasHuerfanas[0].n : 0, 0);
+
+sub('Homónimos: por qué la relación va por actorId y no por nombre');
+printjson(sk.actor.find({ firstName: 'SUSAN', lastName: 'DAVIS' }, { _id: 0, actorId: 1, firstName: 1, lastName: 1 }).toArray());
+
+sub('Documento final de una película');
+printjson(sk.film.findOne({ filmId: 1 }, { _id: 0 }));
+
+
+// =====================================================================
+// PASO 5. CRUD sobre el modelo corregido
+// Se usan documentos de prueba (actorId y filmId 9001) que se borran al final.
+// =====================================================================
+titulo('PASO 5. CRUD sobre el modelo corregido');
+
+// ---------------------------------------------------------------- CREATE
+sub('C1. Crear un actor sin películas (antes del cambio era imposible)');
+sk.actor.insertOne({ actorId: ACTOR_PRUEBA, firstName: 'ACTOR', lastName: 'DE PRUEBA', lastUpdate: new Date() });
+verificar('actor de prueba creado', sk.actor.countDocuments({ actorId: ACTOR_PRUEBA }), 1);
+
+sub('C2. Crear una película en francés, un idioma que el mapeo había perdido');
+const catDoc  = sk.category.findOne({ name: 'Documentary' });
+const langFr  = sk.language.findOne({ name: 'French' });
+const actPrueba = sk.actor.findOne({ actorId: ACTOR_PRUEBA });
+const act1    = sk.actor.findOne({ actorId: 1 });
+sk.film.insertOne({
+  filmId: FILM_PRUEBA,
+  title: 'PELICULA DE PRUEBA',
+  description: 'Documento de prueba del CRUD de la EP3',
+  releaseYear: 2026,
+  language: { languageId: langFr.languageId, name: langFr.name },
+  originalLanguageId: null,
+  rentalDuration: 5,
+  rentalRate: 2.99,
+  length: 90,
+  replacementCost: 19.99,
+  rating: 'PG',
+  specialFeatures: ['Trailers'],
+  category: { categoryId: catDoc.categoryId, name: catDoc.name },
+  actors: [
+    { actorId: actPrueba.actorId, firstName: actPrueba.firstName, lastName: actPrueba.lastName },
+    { actorId: act1.actorId,      firstName: act1.firstName,      lastName: act1.lastName }
+  ],
+  lastUpdate: new Date()
+});
+verificar('película de prueba creada', sk.film.countDocuments({ filmId: FILM_PRUEBA }), 1);
+
+sub('C3. El índice único rechaza un filmId repetido');
+try {
+  sk.film.insertOne({ filmId: FILM_PRUEBA, title: 'DUPLICADA' });
+  print('REVISAR se aceptó un filmId repetido');
+} catch (e) {
+  print('OK      rechazado por ux_film_filmId (código ' + e.code + ')');
+}
+
+// ------------------------------------------------------------------ READ
+sub('R1. Reparto y categoría de una película: una sola consulta, sin $lookup');
+printjson(sk.film.findOne(
+  { title: 'ACADEMY DINOSAUR' },
+  { _id: 0, title: 1, 'category.name': 1, 'actors.firstName': 1, 'actors.lastName': 1 }));
+
+sub('R2. Películas de un actor (el otro lado de la M-M), usando el índice multikey');
+const filtroActor = { 'actors.actorId': 1, filmId: { $ne: FILM_PRUEBA } };
+verificar('películas de PENELOPE GUINESS (actorId 1)', sk.film.countDocuments(filtroActor), 19);
+const plan = JSON.stringify(sk.film.find(filtroActor).explain('queryPlanner').queryPlanner.winningPlan);
+print((plan.includes('IXSCAN') ? 'OK      ' : 'REVISAR ') + 'la consulta usa índice: ' + plan.includes('IXSCAN'));
+printjson(sk.film.find(filtroActor, { _id: 0, title: 1 }).sort({ title: 1 }).limit(5).toArray());
+
+sub('R3. Películas por categoría');
+printjson(sk.film.aggregate([
+  { $match: { filmId: { $ne: FILM_PRUEBA } } },
+  { $group: { _id: '$category.name', peliculas: { $sum: 1 } } },
+  { $sort: { peliculas: -1, _id: 1 } }
+]).toArray());
+
+sub('R4. Películas por idioma (los 5 idiomas traspasados aparecen aunque no tengan películas)');
+printjson(sk.language.aggregate([
+  { $lookup: { from: 'film', localField: 'languageId', foreignField: 'language.languageId', as: 'f' } },
+  { $project: { _id: 0, languageId: 1, name: 1, peliculas: { $size: '$f' } } },
+  { $sort: { languageId: 1 } }
+]).toArray());
+
+sub('R5. Demanda por película: arriendos por copia (lee store y customer, no los modifica)');
+if (sk.store.countDocuments() === 0 || sk.customer.countDocuments() === 0) {
+  print('se omite: store o customer no están importadas en esta base');
+} else {
+  // Un arriendo solo guarda inventoryId: para llegar a la película hay que pasar
+  // por store.inventories (dos saltos). Hacerlo con $lookup sobre un arreglo
+  // embebido de otra colección exige un índice en store, que es de Catalina.
+  // Por eso el cruce se arma en el cliente con dos lecturas agregadas.
+  const invAFilm = {};
+  const copias = {};
+  sk.store.aggregate([
+    { $unwind: '$inventories' },
+    { $project: { _id: 0, i: '$inventories.inventoryId', f: '$inventories.filmId' } }
+  ]).forEach(d => { invAFilm[d.i] = d.f; copias[d.f] = (copias[d.f] || 0) + 1; });
+
+  const arriendos = {};
+  sk.customer.aggregate([
+    { $unwind: '$rentals' },
+    { $group: { _id: '$rentals.inventoryId', n: { $sum: 1 } } }
+  ]).forEach(d => {
+    const f = invAFilm[d._id];
+    arriendos[f] = (arriendos[f] || 0) + d.n;
+  });
+
+  const idsConCopias = Object.keys(copias).map(Number);
+  verificar('copias en tiendas', Object.values(copias).reduce((a, b) => a + b, 0), 4581);
+  verificar('arriendos asignados a una película', Object.values(arriendos).reduce((a, b) => a + b, 0), 16044);
+  verificar('películas sin copias en ninguna tienda',
+            sk.film.countDocuments({ filmId: { $nin: idsConCopias.concat([FILM_PRUEBA]) } }), 42);
+
+  const titulos = {};
+  sk.film.find({ filmId: { $in: idsConCopias } }, { _id: 0, filmId: 1, title: 1 })
+         .forEach(d => { titulos[d.filmId] = d.title; });
+  const top = idsConCopias
+    .map(f => ({ title: titulos[f], arriendos: arriendos[f] || 0, copias: copias[f],
+                 arriendosPorCopia: Math.round(100 * (arriendos[f] || 0) / copias[f]) / 100 }))
+    .sort((a, b) => b.arriendos - a.arriendos || a.title.localeCompare(b.title))
+    .slice(0, 10);
+  print('Top 10 películas más arrendadas:');
+  printjson(top);
+}
+
+// ---------------------------------------------------------------- UPDATE
+sub('U1. Corregir el nombre de un actor y propagarlo a sus películas (arrayFilters)');
+// Costo de la referencia extendida: el nombre vive en actor y en cada película.
+sk.actor.updateOne({ actorId: ACTOR_PRUEBA }, { $set: { lastName: 'CORREGIDO', lastUpdate: new Date() } });
+const resProp = sk.film.updateMany(
+  { 'actors.actorId': ACTOR_PRUEBA },
+  { $set: { 'actors.$[a].lastName': 'CORREGIDO', lastUpdate: new Date() } },
+  { arrayFilters: [{ 'a.actorId': ACTOR_PRUEBA }] });
+verificar('películas actualizadas con el nuevo nombre', resProp.modifiedCount, 1);
+verificar('nombre en la película',
+          sk.film.findOne({ filmId: FILM_PRUEBA }).actors.find(a => a.actorId === ACTOR_PRUEBA).lastName,
+          'CORREGIDO');
+
+sub('U2. Agregar y quitar un actor del reparto ($push / $pull)');
+const act2 = sk.actor.findOne({ actorId: 2 });
+sk.film.updateOne({ filmId: FILM_PRUEBA },
+  { $push: { actors: { actorId: act2.actorId, firstName: act2.firstName, lastName: act2.lastName } } });
+verificar('reparto tras $push', sk.film.findOne({ filmId: FILM_PRUEBA }).actors.length, 3);
+sk.film.updateOne({ filmId: FILM_PRUEBA }, { $pull: { actors: { actorId: 2 } } });
+verificar('reparto tras $pull', sk.film.findOne({ filmId: FILM_PRUEBA }).actors.length, 2);
+
+sub('U3. Cambiar la tarifa y la categoría de la película');
+const catAction = sk.category.findOne({ name: 'Action' });
+sk.film.updateOne({ filmId: FILM_PRUEBA }, { $set: {
+  rentalRate: 3.99,
+  category: { categoryId: catAction.categoryId, name: catAction.name },
+  lastUpdate: new Date() } });
+printjson(sk.film.findOne({ filmId: FILM_PRUEBA }, { _id: 0, title: 1, rentalRate: 1, category: 1 }));
+
+// ---------------------------------------------------------------- DELETE
+sub('D1. Borrar un actor solo si no aparece en ninguna película');
+// MongoDB no tiene ON DELETE RESTRICT: la regla la aplica quien borra.
+function borrarActor(actorId) {
+  const n = sk.film.countDocuments({ 'actors.actorId': actorId });
+  if (n > 0) {
+    print('no se borra el actor ' + actorId + ': aparece en ' + n + ' películas');
+    return false;
+  }
+  sk.actor.deleteOne({ actorId: actorId });
+  print('actor ' + actorId + ' borrado');
+  return true;
+}
+verificar('borrar actor 1 (tiene películas)', borrarActor(1), false);
+
+sub('D2. Borrar la película de prueba y luego su actor');
+verificar('película borrada', sk.film.deleteOne({ filmId: FILM_PRUEBA }).deletedCount, 1);
+verificar('borrar actor de prueba (ya sin películas)', borrarActor(ACTOR_PRUEBA), true);
+
+
+// =====================================================================
+// PASO 6. Estado final
+// =====================================================================
+titulo('PASO 6. Estado final (debe coincidir con el PASO 4)');
+verificar('film', sk.film.countDocuments(), 1000);
+verificar('actor', sk.actor.countDocuments(), 200);
+verificar('category', sk.category.countDocuments(), 16);
+verificar('language', sk.language.countDocuments(), 6);
+verificar('relaciones película-actor', totalActoresEmbebidos('actors'), 5462);
+verificar('documentos de prueba restantes',
+          sk.film.countDocuments({ filmId: FILM_PRUEBA }) + sk.actor.countDocuments({ actorId: ACTOR_PRUEBA }), 0);
+print('\nFin de SIMON_film.js');
+})();
+
+// =====================================================================
+// PARTE 4. Destino de location y estado final de la base
+// =====================================================================
+(function () {
+  const sk = db.getSiblingDB('sakila');
+  function verificar(nombre, obtenido, esperado) {
+    const ok = JSON.stringify(obtenido) === JSON.stringify(esperado);
+    print((ok ? 'OK      ' : 'REVISAR ') + nombre + ': ' + JSON.stringify(obtenido) +
+          (ok ? '' : '  (esperado ' + JSON.stringify(esperado) + ')'));
+    return ok;
+  }
+  print('\n' + '='.repeat(72) + '\nPARTE 4. Destino de location y estado final\n' + '='.repeat(72));
+
+  // Antes de borrar se comprueba que cada dirección de location ya vive
+  // dentro de quien la usa (cliente, tienda o encargado).
+  const embebidas = new Set(
+    sk.customer.distinct('address.addressId')
+      .concat(sk.store.distinct('address.addressId'))
+      .concat(sk.store.distinct('staff.address.addressId')));
+  const faltan = sk.location.distinct('addressId').filter(a => !embebidas.has(a));
+  const listo = verificar('direcciones de location que no quedaron embebidas', faltan.length, 0) &&
+                verificar('direcciones embebidas', embebidas.size, 603);
+  if (listo) {
+    sk.location.drop();
+    print('location eliminada: sus datos viven en customer, store y country');
+  } else {
+    print('REVISAR location NO se eliminó');
+  }
+
+  print('\n--- Colecciones finales');
+  const esperado = { actor: 200, category: 16, country: 109, customer: 599,
+                     film: 1000, language: 6, store: 2 };
+  Object.keys(esperado).forEach(c => verificar(c, sk.getCollection(c).countDocuments(), esperado[c]));
+  verificar('location ya no existe', sk.getCollectionNames().includes('location'), false);
+  print('\nFin de la parte 4: modelo final de 7 colecciones');
+})();
+
+// =====================================================================
+// PARTE 5. Flujo de negocio completo: un arriendo en el mesón de la tienda 1
+// =====================================================================
+// Simula lo que hace el encargado del mesón cuando llega un cliente, usando
+// las 4 operaciones CRUD sobre el modelo final de 7 colecciones:
+//   PASO 0  READ    fecha de corte del dataset         (Oracle: FN_FECHA_CORTE)
+//   PASO 1  READ    buscar al cliente                  (Oracle: SELECT ... FROM CUSTOMER)
+//   PASO 2  READ    ¿puede arrendar?                   (Oracle: FN_PUEDE_ARRENDAR)
+//   PASO 3  READ    recomendación por categoría favorita
+//   PASO 4  READ    copias disponibles en la tienda    (Oracle: INVENTORY sin RENTAL abierto)
+//   PASO 5  CREATE  registrar el arriendo y su pago    (Oracle: INSERT en RENTAL y PAYMENT)
+//   PASO 6  UPDATE  devolución tarde y multa con tope  (Oracle: FN_MULTA_CON_TOPE y
+//                                                        TRG_TOPE_MULTA_DEVOLUCION)
+//   PASO 7  DELETE  borrado protegido y anulación      (Oracle: TRG_BLOQUEA_BORRADO_RENTAL)
+//   PASO 8  READ    la base queda como estaba
+//
+// Requisito: haber corrido las PARTES 1 a 4 (modelo final de 7 colecciones).
+// Se puede correr las veces que se quiera: el PASO 7 deja la base como estaba.
+// =====================================================================
+db = db.getSiblingDB('sakila');
+
+const TIENDA = 1;          // mesón de Lethbridge, Canadá
+const CLIENTE = 1;         // MARY SMITH, cliente de la tienda 1
+const CLIENTE_ATRASO = 554; // cliente con la única copia vencida del dataset (H9)
+const MULTA_DIARIA = 1;    // 1 USD por día de calendario de atraso
+
+function titulo(t) { print('\n' + '='.repeat(72) + '\n' + t + '\n' + '='.repeat(72)); }
+
+// Si una corrida anterior quedó a medias, quitamos su arriendo de prueba
+db.customer.updateOne({ customerId: CLIENTE }, { $pull: { rentals: { rentalId: { $gt: 16049 } } } });
+
+
+// ---------------------------------------------------------------------
+// PASO 0. READ: fecha de corte = último arriendo registrado
+// Igual que FN_FECHA_CORTE: no se escribe a mano, se lee de los datos.
+// ---------------------------------------------------------------------
+titulo('PASO 0. READ: fecha de corte');
+const corte = db.customer.aggregate([
+  { $unwind: '$rentals' },
+  { $group: { _id: null, fechaCorte: { $max: '$rentals.rentalDate' } } }
+]).toArray()[0].fechaCorte;
+print('Fecha de corte: ' + corte.toISOString());
+
+
+// ---------------------------------------------------------------------
+// PASO 1. READ: el encargado busca al cliente por su apellido
+// find con proyección: solo los campos que el mesón necesita ver, y el
+// número de arriendos calculado con $size sobre el arreglo embebido.
+// Usa el índice { storeId: 1, active: 1 }.
+// ---------------------------------------------------------------------
+titulo('PASO 1. READ: buscar al cliente');
+printjson(db.customer.find(
+  { lastName: 'SMITH', storeId: TIENDA },
+  { _id: 0, customerId: 1, firstName: 1, lastName: 1, email: 1, active: 1,
+    arriendos: { $size: '$rentals' } }
+).toArray());
+
+
+// ---------------------------------------------------------------------
+// PASO 2. READ: ¿puede arrendar? (equivale a FN_PUEDE_ARRENDAR)
+// Regla: un cliente inactivo no arrienda; uno con una copia vencida en casa,
+// tampoco. Las copias sin devolver están embebidas en el cliente ($filter);
+// el plazo de cada película se busca con $lookup a store (la copia) y a film.
+// $dateDiff en días cuenta días de calendario, igual que
+// TRUNC(fecha de corte) - TRUNC(RENTAL_DATE) en Oracle.
+// ---------------------------------------------------------------------
+titulo('PASO 2. READ: ¿puede arrendar?');
+const puedeArrendar = id => db.customer.aggregate([
+  { $match: { customerId: id } },
+  { $project: {
+      _id: 0, customerId: 1, active: 1,
+      nombre: { $concat: ['$firstName', ' ', '$lastName'] },
+      pendientes: { $filter: { input: '$rentals', as: 'r', cond: { $eq: ['$$r.returnDate', null] } } } } },
+  { $unwind: { path: '$pendientes', preserveNullAndEmptyArrays: true } },
+  { $lookup: {
+      from: 'store', let: { inv: '$pendientes.inventoryId' },
+      pipeline: [
+        { $unwind: '$inventories' },
+        { $match: { $expr: { $eq: ['$inventories.inventoryId', '$$inv'] } } },
+        { $project: { _id: 0, filmId: '$inventories.filmId' } }],
+      as: 'copia' } },
+  { $lookup: { from: 'film', localField: 'copia.filmId', foreignField: 'filmId', as: 'pelicula' } },
+  { $set: {
+      titulo: { $first: '$pelicula.title' },
+      diasAtraso: { $cond: [{ $gt: [{ $size: '$pelicula' }, 0] },
+        { $subtract: [
+          { $dateDiff: { startDate: '$pendientes.rentalDate', endDate: corte, unit: 'day' } },
+          { $first: '$pelicula.rentalDuration' }] },
+        null] } } },
+  { $group: {
+      _id: '$customerId',
+      nombre: { $first: '$nombre' },
+      activo: { $first: '$active' },
+      enCasa: { $sum: { $cond: [{ $ifNull: ['$pendientes', false] }, 1, 0] } },
+      vencidas: { $sum: { $cond: [{ $gt: ['$diasAtraso', 0] }, 1, 0] } },
+      peorAtraso: { $max: '$diasAtraso' },
+      copiaVencida: { $max: { $cond: [{ $gt: ['$diasAtraso', 0] }, '$titulo', null] } } } },
+  { $replaceWith: {
+      customerId: '$_id', nombre: '$nombre', activo: '$activo', enCasa: '$enCasa', vencidas: '$vencidas',
+      peorAtraso: { $cond: [{ $gt: ['$vencidas', 0] }, { $toInt: '$peorAtraso' }, '$$REMOVE'] },
+      copiaVencida: { $ifNull: ['$copiaVencida', '$$REMOVE'] },
+      respuesta: { $switch: { branches: [
+        { case: { $eq: ['$activo', false] }, then: 'INACTIVO' },
+        { case: { $gt: ['$vencidas', 0] }, then: 'ATRASO' }],
+        default: 'SI' } } } }
+]).toArray()[0];
+
+printjson(puedeArrendar(CLIENTE));
+print('Contraste: el mismo chequeo para el cliente ' + CLIENTE_ATRASO);
+printjson(puedeArrendar(CLIENTE_ATRASO));
+
+
+// ---------------------------------------------------------------------
+// PASO 3. READ: recomendación según la categoría que más ve el cliente
+// 3a. Películas que ya vio: sus inventoryId (embebidos en customer) se
+//     traducen a filmId con las copias de store.
+// 3b. Categoría favorita: agrupa esas películas por film.category.
+// ---------------------------------------------------------------------
+titulo('PASO 3. READ: categoría favorita del cliente');
+const copiasVistas = db.customer.distinct('rentals.inventoryId', { customerId: CLIENTE });
+const vistas = db.store.aggregate([
+  { $unwind: '$inventories' },
+  { $match: { 'inventories.inventoryId': { $in: copiasVistas } } },
+  { $group: { _id: null, peliculas: { $addToSet: '$inventories.filmId' } } }
+]).toArray()[0].peliculas;
+
+const ranking = db.film.aggregate([
+  { $match: { filmId: { $in: vistas } } },
+  { $group: { _id: '$category.name', peliculas: { $sum: 1 } } },
+  { $sort: { peliculas: -1, _id: 1 } },
+  { $limit: 3 },
+  { $replaceWith: { categoria: '$_id', peliculas: '$peliculas' } }
+]).toArray();
+printjson(ranking);
+const favorita = ranking[0].categoria;
+print('Películas distintas que ya vio: ' + vistas.length + ' | categoría favorita: ' + favorita);
+
+
+// ---------------------------------------------------------------------
+// PASO 4. READ: copias disponibles en la tienda de películas que no ha visto
+// Una copia está disponible si ningún cliente la tiene sin devolver.
+// 4a. Copias fuera: arriendos embebidos con returnDate null (183 en total).
+// 4b. Películas de la categoría favorita, no vistas, con copia libre en la
+//     tienda 1: $lookup con pipeline sobre store.inventories.
+// ---------------------------------------------------------------------
+titulo('PASO 4. READ: copias disponibles en la tienda ' + TIENDA);
+const fuera = db.customer.aggregate([
+  { $unwind: '$rentals' },
+  { $match: { 'rentals.returnDate': null } },
+  { $group: { _id: null, copias: { $addToSet: '$rentals.inventoryId' } } }
+]).toArray()[0].copias;
+print('Copias fuera de las tiendas: ' + fuera.length);
+
+const recomendadas = db.film.aggregate([
+  { $match: { 'category.name': favorita, filmId: { $nin: vistas } } },
+  { $lookup: {
+      from: 'store', let: { f: '$filmId' },
+      pipeline: [
+        { $match: { storeId: TIENDA } },
+        { $unwind: '$inventories' },
+        { $match: { $expr: { $and: [
+          { $eq: ['$inventories.filmId', '$$f'] },
+          { $not: [{ $in: ['$inventories.inventoryId', fuera] }] }] } } },
+        { $project: { _id: 0, inventoryId: '$inventories.inventoryId' } }],
+      as: 'libres' } },
+  { $match: { 'libres.0': { $exists: true } } },
+  { $replaceWith: {
+      filmId: '$filmId', title: '$title', rentalRate: '$rentalRate', rentalDuration: '$rentalDuration',
+      replacementCost: '$replacementCost', copiasLibres: { $size: '$libres' }, copia: { $first: '$libres.inventoryId' } } },
+  { $sort: { copiasLibres: -1, title: 1 } },
+  { $limit: 3 }
+]).toArray();
+printjson(recomendadas);
+const elegida = recomendadas[0];
+print('El cliente elige ' + elegida.title + ', copia ' + elegida.copia);
+
+
+// ---------------------------------------------------------------------
+// PASO 5. CREATE: registrar el arriendo con su pago
+// El arriendo se agrega dentro del cliente con $push y el pago va dentro
+// del arriendo: en Oracle son dos INSERT (RENTAL y PAYMENT) y aquí es una
+// sola escritura atómica sobre un documento.
+// Los ID siguen al mayor existente (en Oracle: MAX(RENTAL_ID) + 1 y
+// SEQ_PAYMENT_ID). El filtro rentalId $ne evita registrarlo dos veces.
+// ---------------------------------------------------------------------
+titulo('PASO 5. CREATE: nuevo arriendo y su pago');
+const maxIds = db.customer.aggregate([
+  { $project: {
+      rentalIds: '$rentals.rentalId',
+      paymentIds: { $concatArrays: ['$rentals.payment.paymentId', '$pagosSinArriendo.paymentId'] } } },
+  { $group: { _id: null, maxRental: { $max: { $max: '$rentalIds' } }, maxPayment: { $max: { $max: '$paymentIds' } } } }
+]).toArray()[0];
+const nuevoRental = maxIds.maxRental + 1;
+const nuevoPago = maxIds.maxPayment + 1;
+const fechaArriendo = new Date(corte.getTime() + 60 * 60 * 1000);   // una hora después del corte
+
+printjson(db.customer.updateOne(
+  { customerId: CLIENTE, 'rentals.rentalId': { $ne: nuevoRental } },
+  { $push: { rentals: {
+      rentalId: nuevoRental,
+      inventoryId: elegida.copia,
+      rentalDate: fechaArriendo,
+      returnDate: null,
+      staffId: 1,
+      payment: { paymentId: nuevoPago, staffId: 1, amount: elegida.rentalRate, paymentDate: fechaArriendo } } } }
+));
+printjson(db.customer.aggregate([
+  { $match: { customerId: CLIENTE } },
+  { $unwind: '$rentals' },
+  { $match: { 'rentals.rentalId': nuevoRental } },
+  { $project: { _id: 0, rental: '$rentals' } }
+]).toArray()[0]);
+
+
+// ---------------------------------------------------------------------
+// PASO 6. UPDATE: el cliente devuelve 2 días tarde
+// 6a. READ: días de atraso por calendario con $dateDiff.
+// 6b. Multa con tope: 1 USD por día, nunca más que el costo de la copia
+//     (la misma regla de FN_MULTA_CON_TOPE).
+// 6c. UPDATE con arrayFilters: cambia solo ese arriendo dentro del arreglo,
+//     la fecha de devolución y el monto del pago en la misma operación
+//     (en Oracle: UPDATE de RENTAL que dispara TRG_TOPE_MULTA_DEVOLUCION).
+// ---------------------------------------------------------------------
+titulo('PASO 6. UPDATE: devolución tarde y multa con tope');
+const fechaDevolucion = new Date(fechaArriendo.getTime() + (elegida.rentalDuration + 2) * 24 * 60 * 60 * 1000);
+const diasAtraso = db.customer.aggregate([
+  { $match: { customerId: CLIENTE } },
+  { $unwind: '$rentals' },
+  { $match: { 'rentals.rentalId': nuevoRental } },
+  { $project: { _id: 0, dias: { $max: [0, { $subtract: [
+      { $dateDiff: { startDate: '$rentals.rentalDate', endDate: fechaDevolucion, unit: 'day' } },
+      elegida.rentalDuration] }] } } }
+]).toArray()[0].dias;
+const multa = Math.min(diasAtraso * MULTA_DIARIA, elegida.replacementCost);
+const montoFinal = Math.round((elegida.rentalRate + multa) * 100) / 100;
+print('Plazo: ' + elegida.rentalDuration + ' días | atraso: ' + diasAtraso + ' días | multa: ' + multa +
+      ' USD (tope ' + elegida.replacementCost + ') | pago final: ' + montoFinal + ' USD');
+
+printjson(db.customer.updateOne(
+  { customerId: CLIENTE },
+  { $set: { 'rentals.$[r].returnDate': fechaDevolucion, 'rentals.$[r].payment.amount': montoFinal } },
+  { arrayFilters: [{ 'r.rentalId': nuevoRental }] }
+));
+printjson(db.customer.aggregate([
+  { $match: { customerId: CLIENTE } },
+  { $unwind: '$rentals' },
+  { $match: { 'rentals.rentalId': nuevoRental } },
+  { $project: { _id: 0, rentalId: '$rentals.rentalId', returnDate: '$rentals.returnDate', pago: '$rentals.payment.amount' } }
+]).toArray()[0]);
+
+
+// ---------------------------------------------------------------------
+// PASO 7. DELETE
+// 7a. Borrado protegido: un cliente con historial no se borra. El filtro
+//     exige rentals vacío, así que deleteOne no encuentra al cliente y no
+//     borra nada (en Oracle lo impide TRG_BLOQUEA_BORRADO_RENTAL y la FK).
+// 7b. Anulación del arriendo de prueba: $pull quita ese elemento del
+//     arreglo y la base vuelve a su estado original.
+// ---------------------------------------------------------------------
+titulo('PASO 7. DELETE: borrado protegido y anulación del arriendo de prueba');
+printjson(db.customer.deleteOne({ customerId: CLIENTE, rentals: { $size: 0 } }));
+printjson(db.customer.updateOne({ customerId: CLIENTE }, { $pull: { rentals: { rentalId: nuevoRental } } }));
+
+
+// ---------------------------------------------------------------------
+// PASO 8. READ: verificación final
+// ---------------------------------------------------------------------
+titulo('PASO 8. READ: la base queda como estaba');
+printjson(db.customer.findOne(
+  { customerId: CLIENTE },
+  { _id: 0, customerId: 1, arriendos: { $size: '$rentals' } }));
+print('Arriendo de prueba restante: ' +
+      db.customer.countDocuments({ 'rentals.rentalId': nuevoRental }));
+print('\nFin del flujo de mesón');
+print('\nFin de 003D-SAKILA-EFT-G01-SCRIPT.txt');
