@@ -1,555 +1,513 @@
-// Arma la presentación del EFT en el orden A a H que pide la pauta.
-// Uso: NODE_PATH=<node_modules con pptxgenjs, react-icons, sharp> node construir_ppt.js <salida.pptx>
+// Arma la presentación del EFT en el orden A a H de la pauta, con la línea
+// visual de la EP3: el rojo es Oracle, el verde es MongoDB, y cada consola
+// muestra el código y su salida real (archivos de salidas/).
+// Uso: NODE_PATH=<node_modules con pptxgenjs> node construir_ppt.js <salida.pptx>
+const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
-const React = require("react");
-const ReactDOMServer = require("react-dom/server");
-const sharp = require("sharp");
-const fa = require("react-icons/fa");
-const { applyTheme } = require("/root/.claude/skills/synced/a9d280d0-0586-4e25-abb4-d3db5d9aa919_80d45461-5a53-4f88-87e9-df3c143dece5/pptx/scripts/apply_theme.js");
+const JSZip = require(require.resolve("jszip", { paths: [require.resolve("pptxgenjs")] }));
+
+// pptxgenjs no escribe los colores del tema: se reemplazan en theme1.xml al final
+async function escribirTema(archivo, tema) {
+  const zip = await JSZip.loadAsync(fs.readFileSync(archivo));
+  const parte = "ppt/theme/theme1.xml";
+  const huecos = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+  const nombre = tema.name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+  const esquema = `<a:clrScheme name="${nombre}">` + huecos.map((k) => `<a:${k}><a:srgbClr val="${tema.colors[k]}"/></a:${k}>`).join("") + "</a:clrScheme>";
+  const xml = (await zip.file(parte).async("string"))
+    .replace(/<a:clrScheme\b[\s\S]*?<\/a:clrScheme>/, () => esquema)
+    .replace(/(<a:(?:theme|fontScheme)\b[^>]*?\bname=")[^"]*"/g, (_, ini) => `${ini}${nombre}"`);
+  zip.file(parte, xml);
+  for (const n of Object.keys(zip.files)) if (zip.files[n].dir) delete zip.files[n];
+  fs.writeFileSync(archivo, await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }));
+}
 
 const SALIDA = process.argv[2] || "presentacion.pptx";
 const RAIZ = path.resolve(__dirname, "..", "..");
-const IMG = path.join(RAIZ, "eft/capturas/img_ppt");
-const MODELO_MONGO = "/tmp/claude-0/s/348288290228/scratchpad/md/media_EP3/media/image1.png";
+const OUT = path.join(__dirname, "salidas");
+const MODELO_MONGO = path.join(__dirname, "modelo_mongo.png");
 
 const THEME = {
   name: "Sakila EFT",
-  headFontFace: "Calibri",
-  bodyFontFace: "Calibri",
+  headFontFace: "Bahnschrift SemiBold",
+  bodyFontFace: "Segoe UI",
   colors: {
-    dk1: "1E2A32", lt1: "FFFFFF", dk2: "17202A", lt2: "F3F5F6",
-    accent1: "1F6F78", accent2: "C74634", accent3: "00684A", accent4: "E3A33B",
-    accent5: "5B6770", accent6: "DCE7E9", hlink: "1F6F78", folHlink: "5B6770",
+    dk1: "1D2733", lt1: "FFFFFF", dk2: "1D2733", lt2: "EEF0F2",
+    accent1: "C74634", accent2: "00684A", accent3: "6B7684", accent4: "D3D8DE",
+    accent5: "9AA3AE", accent6: "E58A7C", hlink: "00684A", folHlink: "6B7684",
   },
 };
-const HEX = THEME.colors;
+const H = THEME.colors;
 const MONO = "Consolas";
+const SALIDA_TXT = "E2E8F0";
 
 const pres = new pptxgen();
 pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 pulgadas
 pres.title = "Sakila: de registrar a controlar";
-pres.author = "Grupo G01: Gabriel Sandoval, Simón Inostroza y Catalina Lobos";
-pres.company = "Duoc UC · BDY1103";
+pres.subject = "Evaluación Final Transversal, BDY1103 Taller de Base de Datos";
+pres.author = "Gabriel Sandoval, Simón Inostroza, Catalina Lobos";
+pres.company = "Grupo G01, sección 003D";
 pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
 const C = pres.SchemeColor;
 
-// ---------------------------------------------------------------- layouts
+// ------------------------------------------------------------------ layouts
 pres.defineSlideMaster({
   title: "PORTADA",
-  background: { color: C.text2 },
+  background: { color: H.dk1 },
   objects: [
-    { placeholder: { options: { name: "etiqueta", type: "body", x: 0.8, y: 0.9, w: 11.5, h: 0.4, fontSize: 13, bold: true, color: C.accent4, charSpacing: 1 }, text: "" } },
-    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 1.9, w: 7.6, h: 2.0, fontSize: 48, bold: true, color: C.background1, valign: "top", align: "left" }, text: "" } },
-    { placeholder: { options: { name: "body", type: "body", x: 0.8, y: 4.0, w: 7.4, h: 0.9, fontSize: 20, color: "9FD3D8", valign: "top" }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 0.8, y: 2.0, w: 6.6, h: 1.9, fontFace: THEME.headFontFace, fontSize: 46, color: C.background1, valign: "top", align: "left", margin: 0 }, text: "" } },
   ],
 });
 pres.defineSlideMaster({
   title: "CONTENIDO",
-  background: { color: C.background2 },
-  margin: [0.5, 0.6, 0.6, 0.6],
+  background: { color: H.lt2 },
+  margin: [0.4, 0.6, 0.6, 0.6],
   objects: [
-    { placeholder: { options: { name: "etiqueta", type: "body", x: 0.6, y: 0.3, w: 12.1, h: 0.35, fontSize: 12, bold: true, color: C.accent1, charSpacing: 1, margin: 0 }, text: "" } },
-    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.62, w: 12.1, h: 0.8, fontSize: 30, bold: true, color: C.text1, valign: "top", align: "left", margin: 0 }, text: "" } },
-    { text: { text: "Sakila · Evaluación Final Transversal · BDY1103-003D · Grupo G01", options: { x: 0.6, y: 7.05, w: 8, h: 0.3, fontSize: 9, color: C.accent5, margin: 0 } } },
+    { placeholder: { options: { name: "title", type: "title", x: 1.3, y: 0.42, w: 11.4, h: 0.6, fontFace: THEME.headFontFace, fontSize: 28, color: C.text1, valign: "middle", align: "left", margin: 0 }, text: "" } },
   ],
-  slideNumber: { x: 12.2, y: 7.05, w: 0.5, h: 0.3, fontSize: 9, color: C.accent5, align: "right" },
+  slideNumber: { x: 12.2, y: 7.0, w: 0.5, h: 0.3, fontSize: 10, color: C.accent3, align: "right" },
 });
 pres.defineSlideMaster({
   title: "CIERRE",
-  background: { color: C.text2 },
+  background: { color: H.dk1 },
   objects: [
-    { placeholder: { options: { name: "etiqueta", type: "body", x: 0.6, y: 0.3, w: 12.1, h: 0.35, fontSize: 12, bold: true, color: C.accent4, charSpacing: 1, margin: 0 }, text: "" } },
-    { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.62, w: 12.1, h: 0.8, fontSize: 30, bold: true, color: C.background1, valign: "top", align: "left", margin: 0 }, text: "" } },
+    { placeholder: { options: { name: "title", type: "title", x: 1.3, y: 0.42, w: 11.4, h: 0.6, fontFace: THEME.headFontFace, fontSize: 28, color: C.background1, valign: "middle", align: "left", margin: 0 }, text: "" } },
   ],
-  slideNumber: { x: 12.2, y: 7.05, w: 0.5, h: 0.3, fontSize: 9, color: "9AA6AE", align: "right" },
+  slideNumber: { x: 12.2, y: 7.0, w: 0.5, h: 0.3, fontSize: 10, color: H.accent5, align: "right" },
 });
 
-// ---------------------------------------------------------------- utilidades
-async function icono(Comp, color, size = 256) {
-  const svg = ReactDOMServer.renderToStaticMarkup(React.createElement(Comp, { color: "#" + color, size }));
-  const png = await sharp(Buffer.from(svg)).resize(size, size).png().toBuffer();
-  return "image/png;base64," + png.toString("base64");
+// ------------------------------------------------------------------ utilidades
+function leer(nombre) {
+  return fs.readFileSync(path.join(OUT, nombre), "utf8").replace(/\t/g, "    ").replace(/\s+$/, "").split("\n");
+}
+function sinVacias(l) {
+  while (l.length && !l[0].trim()) l.shift();
+  return l;
+}
+function tramoMongo(marca) {
+  const l = leer("mongo_ppt.out");
+  const i = l.indexOf("@@ " + marca);
+  const j = l.findIndex((x, k) => k > i && x.startsWith("@@ "));
+  return l.slice(i + 1, j < 0 ? undefined : j);
 }
 
 function texto(slide, t, o) {
-  slide.addText(t, Object.assign({ isTextBox: true, margin: 0, valign: "top", fontSize: 14, color: C.text1 }, o));
+  slide.addText(t, Object.assign({ isTextBox: true, margin: 0, valign: "top", fontSize: 15, color: C.text1, fontFace: THEME.bodyFontFace }, o));
 }
 
-function tarjeta(slide, x, y, w, h, nombre, fill = C.background1) {
-  slide.addShape(pres.shapes.ROUNDED_RECTANGLE, {
-    x, y, w, h, rectRadius: 0.08, fill: { color: fill }, line: { color: "DDE3E6", width: 0.75 }, objectName: nombre,
-  });
+// Letra del punto de la pauta junto al título y nombre del punto en el pie
+function punto(slide, letra, nombre, oscuro = false) {
+  slide.addShape(pres.shapes.RECTANGLE, { x: 0.6, y: 0.45, w: 0.55, h: 0.55, fill: { color: oscuro ? H.lt1 : H.dk1 }, line: { color: oscuro ? H.lt1 : H.dk1 }, objectName: "Punto " + letra });
+  texto(slide, letra, { x: 0.6, y: 0.45, w: 0.55, h: 0.55, fontFace: THEME.headFontFace, fontSize: 22, color: oscuro ? H.dk1 : H.lt1, align: "center", valign: "middle" });
+  texto(slide, `${letra}. ${nombre}`, { x: 0.6, y: 7.0, w: 9, h: 0.3, fontSize: 10, color: oscuro ? H.accent5 : H.accent3 });
 }
 
-function dato(slide, x, y, w, grande, etiqueta, color = C.accent1, tam = 40) {
-  texto(slide, grande, { x, y, w, h: 0.75, fontSize: tam, bold: true, color });
-  texto(slide, etiqueta, { x, y: y + (tam <= 30 ? 0.55 : 0.78), w, h: 0.6, fontSize: 13, color: C.accent5 });
+const KW_SQL = /\b(SELECT|FROM|JOIN|ON|WHERE|ORDER|BY|GROUP|AND|IN|AS|COUNT|BEGIN|END|TYPE|IS|RECORD|VARRAY|OF|FOR|LOOP|IF|THEN|EXIT|OPEN|FETCH|INTO|CLOSE|WHEN|EXCEPTION|RAISE|NULL|CALL|ELSE|ELSIF)\b/;
+const KW_JS = /(\bdb\b|\.(?:findOne|find|aggregate|updateOne|deleteOne)\b|\$[a-zA-Z]+)/;
+
+// Separa una línea de código en trozos con color: palabras clave, textos y comentarios
+function colorear(linea, motor) {
+  const acento = motor === "oracle" ? H.accent1 : H.accent2;
+  const kw = motor === "oracle" ? KW_SQL : KW_JS;
+  const partes = [];
+  let resto = linea;
+  const com = motor === "oracle" ? resto.indexOf("--") : resto.indexOf("//");
+  let comentario = "";
+  if (com >= 0) { comentario = resto.slice(com); resto = resto.slice(0, com); }
+  const re = new RegExp(`('[^']*'|${kw.source})`, "g");
+  let ult = 0, m;
+  while ((m = re.exec(resto))) {
+    if (m.index > ult) partes.push({ t: resto.slice(ult, m.index) });
+    const tok = m[0];
+    partes.push(tok.startsWith("'") ? { t: tok, c: "8A5A00" } : { t: tok, c: acento, b: true });
+    ult = m.index + tok.length;
+  }
+  if (ult < resto.length) partes.push({ t: resto.slice(ult) });
+  if (comentario) partes.push({ t: comentario, c: H.accent5, i: true });
+  return partes;
 }
 
-function codigo(slide, x, y, w, h, motor, lineas, tam = 11) {
+// Consola: etiqueta del motor, editor con el código y franja oscura con la salida real
+// Ancho de un carácter monoespaciado por punto de tamaño, en pulgadas (caso más ancho)
+const ANCHO_MONO = 0.6 / 72;
+function lineasVisuales(lineas, tam, ancho, extra, nombre) {
+  const porLinea = Math.floor(ancho / (tam * ANCHO_MONO));
+  return lineas.reduce((n, l) => {
+    const v = Math.max(1, Math.ceil((l.length + extra) / porLinea));
+    if (v > 1) console.warn(`  se parte en ${nombre}: ${l}`);
+    return n + v;
+  }, 0);
+}
+
+function consola(slide, o) {
+  const { x, y, w, motor, codigo, salida } = o;
+  const tc = o.tamCodigo || 11, ts = o.tamSalida || 10.5;
   const oracle = motor === "oracle";
-  texto(slide, oracle ? "Oracle SQL / PL/SQL" : "MongoDB (mongosh)", {
-    x, y: y - 0.32, w, h: 0.28, fontSize: 11, bold: true, color: oracle ? C.accent2 : C.accent3,
-  });
-  slide.addShape(pres.shapes.ROUNDED_RECTANGLE, {
-    x, y, w, h, rectRadius: 0.06,
-    fill: { color: oracle ? C.background1 : C.text2 }, line: { color: oracle ? "D5DDE2" : HEX.dk2, width: 0.75 },
-    objectName: oracle ? "Código Oracle" : "Código MongoDB",
-  });
-  slide.addText(lineas.join("\n"), {
-    isTextBox: true, x: x + 0.15, y: y + 0.12, w: w - 0.3, h: h - 0.24, fontFace: MONO, fontSize: tam,
-    color: oracle ? C.text1 : "E2E8F0", valign: "top", margin: 0, paraSpaceAfter: 0,
-  });
+  const acento = oracle ? H.accent1 : H.accent2;
+  const lh = (t) => (t * 1.22) / 72;
+  texto(slide, o.etiqueta || (oracle ? "Oracle SQL" : "MongoDB (mongosh)"), { x, y, w, h: 0.28, fontSize: 12, bold: true, color: acento });
+  let yy = y + 0.32;
+  if (codigo && codigo.length) {
+    const hc = lineasVisuales(codigo, tc, w - 0.24, 4, o.etiqueta || motor) * lh(tc) + 0.26;
+    slide.addShape(pres.shapes.RECTANGLE, { x, y: yy, w, h: hc, fill: { color: H.lt1 }, line: { color: H.accent4, width: 0.75 }, objectName: (oracle ? "Código Oracle" : "Código MongoDB") });
+    const runs = [];
+    codigo.forEach((l, i) => {
+      runs.push({ text: String(i + 1).padStart(2, " ") + "  ", options: { color: H.accent5 } });
+      colorear(l, motor).forEach((p) => runs.push({ text: p.t, options: { color: p.c || H.dk1, bold: !!p.b, italic: !!p.i } }));
+      runs[runs.length - 1].options.breakLine = i < codigo.length - 1;
+    });
+    slide.addText(runs, { isTextBox: true, x: x + 0.12, y: yy + 0.13, w: w - 0.24, h: hc - 0.26, fontFace: MONO, fontSize: tc, margin: 0, valign: "top", lineSpacing: tc * 1.22, paraSpaceAfter: 0 });
+    yy += hc;
+  }
+  if (salida && salida.length) {
+    const hs = lineasVisuales(salida, ts, w - 0.3, 0, (o.etiqueta || motor) + " (salida)") * lh(ts) + 0.5;
+    slide.addShape(pres.shapes.RECTANGLE, { x, y: yy, w, h: hs, fill: { color: H.dk1 }, line: { color: H.dk1 }, objectName: oracle ? "Salida Oracle" : "Salida MongoDB" });
+    slide.addShape(pres.shapes.LINE, { x, y: yy, w, h: 0, line: { color: acento, width: 2.5 } });
+    texto(slide, o.pie || (oracle ? "Salida real en sqlplus, Oracle 21c XE" : "Salida real en mongosh, MongoDB 9.0.8"), { x: x + 0.15, y: yy + 0.1, w: w - 0.3, h: 0.22, fontSize: 9.5, color: H.accent5 });
+    const resaltar = o.resaltar || [];
+    const runs = salida.map((l, i) => ({ text: l.length ? l : " ", options: { color: resaltar.includes(i) ? H.accent6 : SALIDA_TXT, bold: resaltar.includes(i), breakLine: i < salida.length - 1 } }));
+    slide.addText(runs, { isTextBox: true, x: x + 0.15, y: yy + 0.36, w: w - 0.3, h: hs - 0.44, fontFace: MONO, fontSize: ts, margin: 0, valign: "top", lineSpacing: ts * 1.22, paraSpaceAfter: 0 });
+    yy += hs;
+  }
+  return yy;
 }
 
-function pastilla(slide, x, y, w, t, color) {
-  slide.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h: 0.32, rectRadius: 0.16, fill: { color }, line: { color } });
-  texto(slide, t, { x, y: y + 0.035, w, h: 0.28, fontSize: 11, bold: true, color: C.background1, align: "center" });
+function equivale(slide, x, y) {
+  texto(slide, "≡", { x, y, w: 0.5, h: 0.6, fontSize: 34, color: H.accent3, align: "center", fontFace: THEME.headFontFace });
 }
 
-function nuevo(layout, seccion) {
+function cifra(slide, x, y, w, grande, etiqueta, color = H.dk1, tam = 38) {
+  texto(slide, grande, { x, y, w, h: 0.7, fontSize: tam, color, fontFace: THEME.headFontFace });
+  texto(slide, etiqueta, { x, y: y + 0.72, w, h: 0.7, fontSize: 13, color: H.accent3 });
+}
+
+function nueva(layout, seccion) {
   return pres.addSlide({ masterName: layout, sectionTitle: seccion });
 }
 
-// ---------------------------------------------------------------- diapositivas
+// ------------------------------------------------------------------ diapositivas
 async function main() {
-  const ico = {
-    buscar: await icono(fa.FaSearch, HEX.accent1),
-    usuario: await icono(fa.FaUserCheck, HEX.accent1),
-    estrella: await icono(fa.FaStar, HEX.accent1),
-    caja: await icono(fa.FaBoxOpen, HEX.accent1),
-    calendario: await icono(fa.FaCalendarAlt, HEX.accent1),
-    crear: await icono(fa.FaPlusCircle, HEX.accent3),
-    editar: await icono(fa.FaPen, HEX.accent3),
-    borrar: await icono(fa.FaTrashAlt, HEX.accent3),
-    base: await icono(fa.FaDatabase, HEX.lt1),
-    hoja: await icono(fa.FaLeaf, HEX.lt1),
-    mundo: await icono(fa.FaGlobeAmericas, HEX.accent4),
-  };
-
-  // 1. Portada ------------------------------------------------------------
+  // 1. Portada -----------------------------------------------------------------
   pres.addSection({ title: "Portada" });
-  let s = nuevo("PORTADA", "Portada");
-  s.addText("BDY1103 · TALLER DE BASE DE DATOS · EVALUACIÓN FINAL TRANSVERSAL", { placeholder: "etiqueta" });
+  let s = nueva("PORTADA", "Portada");
+  texto(s, "BDY1103 Taller de Base de Datos, Evaluación Final Transversal", { x: 0.8, y: 1.2, w: 7, h: 0.4, fontSize: 15, color: H.accent5 });
   s.addText("Sakila: de registrar a controlar", { placeholder: "title" });
-  s.addText("Solución PL/SQL en Oracle y modelo de documentos en MongoDB para una cadena de arriendo de películas", { placeholder: "body" });
-  const etapas = [["1", "Análisis", "Bloques anónimos", HEX.accent2], ["2", "Control", "22 objetos PL/SQL", HEX.accent2], ["3", "Migración", "7 colecciones", HEX.accent3]];
-  etapas.forEach(([n, t, d, col], i) => {
-    const y = 1.95 + i * 1.25;
-    s.addShape(pres.shapes.OVAL, { x: 9.2, y, w: 0.8, h: 0.8, fill: { color: col }, line: { color: col }, objectName: `Etapa ${n}` });
-    texto(s, n, { x: 9.2, y: y + 0.17, w: 0.8, h: 0.5, fontSize: 22, bold: true, color: C.background1, align: "center" });
-    texto(s, t, { x: 10.2, y: y + 0.05, w: 2.6, h: 0.4, fontSize: 20, bold: true, color: C.background1 });
-    texto(s, d, { x: 10.2, y: y + 0.45, w: 2.6, h: 0.35, fontSize: 14, color: "B8C4CB" });
-  });
-  s.addImage({ data: ico.base, x: 9.42, y: 5.75, w: 0.36, h: 0.36 });
-  texto(s, "Oracle 21c XE  ·  MongoDB 9.0.8", { x: 10.2, y: 5.78, w: 2.8, h: 0.35, fontSize: 13, color: "B8C4CB" });
-  texto(s, "Gabriel Sandoval · Simón Inostroza · Catalina Lobos", { x: 0.8, y: 6.15, w: 8, h: 0.35, fontSize: 15, bold: true, color: C.background1 });
-  texto(s, "Sección 003D · Grupo G01 · Docente: Igor Andrés Venegas Morales · 10 de diciembre de 2026", { x: 0.8, y: 6.55, w: 8.5, h: 0.3, fontSize: 12, color: "9AA6AE" });
-  s.addNotes("Presentamos el proyecto semestral completo sobre Sakila, en tres etapas: análisis de los datos con bloques anónimos, control con objetos PL/SQL dentro de Oracle y migración a un modelo de documentos en MongoDB. La presentación sigue el orden de la pauta, de la A a la H.");
+  texto(s, "PL/SQL en Oracle y un modelo de documentos en MongoDB para una cadena de arriendo de películas", { x: 0.8, y: 4.05, w: 6.4, h: 0.9, fontSize: 19, color: "C9D1DA" });
+  const cod_ora = ["SELECT a.first_name, a.last_name", "FROM   film f", "JOIN   film_actor fa ON fa.film_id = f.film_id", "JOIN   actor a       ON a.actor_id = fa.actor_id", "WHERE  f.title = 'ACADEMY DINOSAUR';"];
+  const cod_mon = ["db.film.findOne(", "  { title: 'ACADEMY DINOSAUR' },", "  { 'actors.firstName': 1,", "    'actors.lastName': 1 })"];
+  consola(s, { x: 7.85, y: 1.35, w: 4.85, motor: "oracle", codigo: cod_ora, tamCodigo: 10, etiqueta: "Oracle SQL" });
+  equivale(s, 10.03, 3.02);
+  consola(s, { x: 7.85, y: 3.7, w: 4.85, motor: "mongo", codigo: cod_mon, tamCodigo: 10, etiqueta: "MongoDB (mongosh)" });
+  texto(s, "Gabriel Sandoval, Simón Inostroza y Catalina Lobos", { x: 0.8, y: 6.05, w: 7, h: 0.35, fontSize: 16, bold: true, color: H.lt1 });
+  texto(s, "Sección 003D, grupo G01. Docente: Igor Andrés Venegas Morales. 10 de diciembre de 2026", { x: 0.8, y: 6.45, w: 8, h: 0.3, fontSize: 12, color: H.accent5 });
+  s.addNotes("Les presentamos el proyecto del semestre sobre Sakila. Lo hicimos en tres etapas: primero analizamos los datos con bloques anónimos, después llevamos las reglas a objetos PL/SQL dentro de Oracle y al final pasamos el negocio a un modelo de documentos en MongoDB. Vamos en el orden de la pauta, de la A a la H.");
 
-  // 2. A. Contexto ----------------------------------------------------------
+  // 2. A. Contexto -----------------------------------------------------------
   pres.addSection({ title: "A y B. Contexto y objetivos" });
-  s = nuevo("CONTENIDO", "A y B. Contexto y objetivos");
-  s.addText("A. CONTEXTO DEL NEGOCIO", { placeholder: "etiqueta" });
+  s = nueva("CONTENIDO", "A y B. Contexto y objetivos");
   s.addText("Sakila registra todo, pero no controla nada", { placeholder: "title" });
-  tarjeta(s, 0.6, 1.7, 4.6, 4.95, "El negocio");
-  texto(s, "El negocio", { x: 0.9, y: 1.95, w: 4, h: 0.4, fontSize: 18, bold: true });
-  texto(s, "Videoclub con dos tiendas: Lethbridge (Canadá) y Woodridge (Australia). Datos de mayo de 2005 a febrero de 2006. Cobra 1 USD por cada día de atraso, sin tope.", { x: 0.9, y: 2.45, w: 4.05, h: 1.4, fontSize: 14 });
-  dato(s, 0.9, 3.95, 2.0, "16.044", "arriendos", C.text1, 30);
-  dato(s, 2.95, 3.95, 2.0, "599", "clientes", C.text1, 30);
-  dato(s, 0.9, 5.25, 2.0, "4.581", "copias", C.text1, 30);
-  dato(s, 2.95, 5.25, 2.0, "1.000", "películas", C.text1, 30);
-  const cifras = [
-    ["30%", "del ingreso son multas: 20.192 de 67.417 USD (H4)", C.accent2],
-    ["45,8%", "de las devoluciones llega tarde (H3)", C.accent2],
-    ["35.009 USD", "en 3.331 copias que aún no recuperan su costo (H7)", C.accent1],
-    ["8 veces", "vale la multa sin tope de la copia más atrasada: 171 USD por una copia de 20,99 (H9)", C.accent1],
-  ];
-  cifras.forEach(([g, e, col], i) => {
-    const x = 5.55 + (i % 2) * 3.6, y = 1.7 + Math.floor(i / 2) * 2.15;
-    tarjeta(s, x, y, 3.4, 1.95, "Cifra " + (i + 1));
-    texto(s, g, { x: x + 0.25, y: y + 0.2, w: 3.0, h: 0.7, fontSize: 34, bold: true, color: col });
-    texto(s, e, { x: x + 0.25, y: y + 0.95, w: 3.0, h: 0.9, fontSize: 13, color: C.accent5 });
+  punto(s, "A", "Contexto del negocio");
+  texto(s, "Un videoclub con dos tiendas, en Lethbridge (Canadá) y Woodridge (Australia). Entre mayo de 2005 y febrero de 2006 hizo 16.044 arriendos a 599 clientes, con 4.581 copias de 1.000 películas. Cobra 1 USD por día de atraso, sin tope.", { x: 0.6, y: 1.55, w: 5.0, h: 1.8, fontSize: 17 });
+  texto(s, "La base guarda cada arriendo, pago y copia, pero no aplica ninguna regla. Además, 490 clientes arrendaron con otra copia vencida en casa, 5 pagos no dicen a qué arriendo corresponden y ninguna tabla guarda quién cambió los datos.", { x: 0.6, y: 3.6, w: 5.0, h: 2.2, fontSize: 15, color: H.accent3 });
+  [["30%", "del ingreso son multas: 20.192 de 67.417 USD"], ["45,8%", "de las devoluciones llega tarde"],
+   ["35.009", "dólares en 3.331 copias que todavía no se pagan solas"], ["8 veces", "lo que vale la copia: eso suma ya la multa sin tope de la más atrasada"]].forEach(([g, e], i) => {
+    cifra(s, 6.4 + (i % 2) * 3.25, 1.6 + Math.floor(i / 2) * 2.3, 3.0, g, e, H.dk1, 42);
   });
-  texto(s, "Además: 490 clientes arrendaron con otra copia vencida en casa, 5 pagos no dicen a qué arriendo corresponden y ninguna tabla guarda quién cambió los datos.", { x: 5.55, y: 6.05, w: 7.0, h: 0.6, fontSize: 13, italic: true, color: C.text1 });
-  s.addNotes("Sakila es un videoclub con dos tiendas. La base guarda todo, pero no aplica ninguna regla. Cuatro cifras lo muestran en dinero: el 30% del ingreso son multas, así que cambiar la multa tiene costo; casi la mitad de las devoluciones llega tarde; hay 35 mil dólares en copias que todavía no se pagan solas; y sin tope, la multa de la copia más atrasada vale 8 veces la copia, así que al cliente le conviene quedársela.");
+  s.addNotes("Sakila guarda todo, pero no controla nada. En plata se ve así: el 30% de lo que entra son multas, así que tocar la multa es tocar un tercio de la caja. Casi la mitad de las devoluciones llega tarde. Hay 35 mil dólares en copias que todavía no se pagan solas. Y la copia más atrasada debe 171 dólares por una película de 20,99: sin tope, al cliente le conviene quedársela.");
 
-  // 3. B. Objetivos -------------------------------------------------------
-  s = nuevo("CONTENIDO", "A y B. Contexto y objetivos");
-  s.addText("B. CÓMO LA SOLUCIÓN CUMPLE LOS OBJETIVOS DEL NEGOCIO", { placeholder: "etiqueta" });
-  s.addText("Tres etapas, un mismo negocio, cada regla con un resultado medible", { placeholder: "title" });
-  const pasos = [
-    ["1. Análisis", "Oracle", "Bloques anónimos con RECORD, VARRAY, cursores y excepciones miden los problemas H1 a H10.", HEX.accent2],
-    ["2. Control", "Oracle", "22 objetos: funciones, procedimientos, 2 packages y 6 triggers, sin tocar las tablas de Sakila.", HEX.accent2],
-    ["3. Migración", "MongoDB", "Modelo de 7 colecciones corregido desde el mapeo automático, verificado contra Oracle, con CRUD.", HEX.accent3],
-  ];
-  pasos.forEach(([t, motor, d, col], i) => {
+  // 3. B. Objetivos ------------------------------------------------------------
+  s = nueva("CONTENIDO", "A y B. Contexto y objetivos");
+  s.addText("Tres etapas y un resultado medible por cada objetivo", { placeholder: "title" });
+  punto(s, "B", "Cómo la solución cumple los objetivos del negocio");
+  const etapas = [["1. Análisis", "Oracle", "Bloques anónimos con RECORD, VARRAY, cursores y excepciones miden los problemas H1 a H10."],
+    ["2. Control", "Oracle", "22 objetos: funciones, procedimientos, 2 packages y 6 triggers, sin tocar las tablas de Sakila."],
+    ["3. Migración", "MongoDB", "7 colecciones corregidas desde el mapeo automático y comparadas con Oracle, más el CRUD."]];
+  etapas.forEach(([t, m, d], i) => {
     const x = 0.6 + i * 4.1;
-    tarjeta(s, x, 1.65, 3.9, 1.75, t);
-    texto(s, t, { x: x + 0.25, y: 1.82, w: 2.3, h: 0.4, fontSize: 18, bold: true });
-    pastilla(s, x + 2.55, 1.85, 1.15, motor, col);
-    texto(s, d, { x: x + 0.25, y: 2.3, w: 3.45, h: 1.0, fontSize: 13, color: C.accent5 });
-    if (i < 2) s.addShape(pres.shapes.LINE, { x: x + 3.92, y: 2.52, w: 0.16, h: 0, line: { color: "8FA3AD", width: 1.5, endArrowType: "triangle" } });
+    texto(s, m, { x, y: 1.3, w: 3.8, h: 0.28, fontSize: 12, bold: true, color: m === "Oracle" ? H.accent1 : H.accent2 });
+    texto(s, t, { x, y: 1.58, w: 3.8, h: 0.4, fontSize: 19, fontFace: THEME.headFontFace });
+    texto(s, d, { x, y: 2.02, w: 3.8, h: 0.9, fontSize: 13, color: H.accent3 });
   });
-  const filas = [
-    ["Objetivo del negocio", "Resultado", "Cómo"],
-    ["Nadie arrienda si está inactivo o atrasado", "583 de 599 clientes pueden arrendar; 16 quedan bloqueados con su motivo", "FN_PUEDE_ARRENDAR y TRG_VALIDA_ARRIENDO"],
-    ["Premiar al cliente puntual, no solo multar", "78 ORO, 347 PLATA y 174 BRONCE, con límite de copias por medalla", "PKG_RESPONSABILIDAD_CLIENTE"],
-    ["Que la multa nunca supere el valor de la copia", "Se cobra sola al devolver, con tope en el costo de reposición", "FN_MULTA_CON_TOPE y TRG_TOPE_MULTA_DEVOLUCION"],
-    ["Decidir con cifras", "3 días más de plazo: atrasos de 45,8% a 14,0%, pero se dejan de cobrar 16.410 USD", "PKG_COBRANZA_INVENTARIO"],
-    ["Leer una ficha en una sola consulta", "El cliente con sus arriendos y pagos en un documento: un findOne", "MongoDB: customer y film"],
-  ];
-  s.addTable(filas.map((f, i) => f.map((c) => ({ text: c, options: i === 0
-    ? { bold: true, color: C.background1, fill: { color: C.accent1 } }
-    : { color: C.text1, fill: { color: i % 2 ? C.background1 : "F7F9FA" } } }))), {
-    x: 0.6, y: 3.7, w: 12.1, colW: [3.6, 5.2, 3.3], fontSize: 12.5, rowH: 0.5, valign: "middle",
-    border: { type: "solid", pt: 0.5, color: "DDE3E6" }, margin: [0.04, 0.1, 0.04, 0.1],
+  const filas = [["Objetivo del negocio", "Resultado", "Objetos"],
+    ["Que no arriende quien está inactivo o atrasado", "583 de 599 clientes pueden arrendar; 16 quedan bloqueados con su motivo", "FN_PUEDE_ARRENDAR, TRG_VALIDA_ARRIENDO"],
+    ["Premiar al cliente puntual, además de multar", "78 ORO, 347 PLATA y 174 BRONCE, con un límite de copias para cada uno", "PKG_RESPONSABILIDAD_CLIENTE"],
+    ["Que la multa nunca pase el valor de la copia", "Se cobra sola al devolver, con tope en el costo de reposición", "FN_MULTA_CON_TOPE, TRG_TOPE_MULTA_DEVOLUCION"],
+    ["Decidir con números", "3 días más de plazo: atrasos de 45,8% a 14,0%, pero 16.410 USD menos en multas", "PKG_COBRANZA_INVENTARIO"],
+    ["Ver una ficha en una sola consulta", "El cliente con sus arriendos y pagos en un documento", "MongoDB: customer y film"]];
+  s.addTable(filas.map((f, i) => f.map((c, j) => ({ text: c, options: i === 0
+    ? { bold: true, color: H.dk1, fill: { color: H.accent4 } }
+    : Object.assign({ color: H.dk1, fill: { color: H.lt1 } }, j === 2 && !c.startsWith("MongoDB") ? { fontFace: MONO, fontSize: 11.5 } : {}) }))), {
+    x: 0.6, y: 3.15, w: 12.1, colW: [3.5, 4.9, 3.7], fontSize: 13, rowH: 0.55, valign: "middle", fontFace: THEME.bodyFontFace,
+    border: { type: "solid", pt: 0.75, color: H.lt2 }, margin: [0.05, 0.12, 0.05, 0.12],
   });
-  s.addNotes("El proyecto avanza en tres etapas sobre la misma empresa. Cada objetivo del negocio quedó con un resultado medible: hoy 583 de 599 clientes pueden arrendar y los 16 bloqueados tienen un motivo claro. La gerencia, además, tiene una decisión con números: dar 3 días más de plazo baja los atrasos a 14%, pero cuesta 16.410 dólares de multas.");
+  s.addNotes("Cada objetivo del negocio terminó con un resultado que se puede medir. Hoy 583 de 599 clientes pueden arrendar y los 16 bloqueados tienen un motivo claro. Y la gerencia tiene una decisión con números delante: con tres días más de plazo los atrasos bajan a 14%, pero se dejan de cobrar 16.410 dólares.");
 
-  // 4. C. RECORD y VARRAY ---------------------------------------------------
+  // 4. C. RECORD y VARRAY ------------------------------------------------------
   pres.addSection({ title: "C. Bloques PL/SQL" });
-  s = nuevo("CONTENIDO", "C. Bloques PL/SQL");
-  s.addText("C. CÓMO LOS BLOQUES PL/SQL PROCESAN LOS DATOS Y GENERAN INFORMACIÓN", { placeholder: "etiqueta" });
-  s.addText("Un RECORD trae cada copia y un VARRAY la clasifica por riesgo", { placeholder: "title" });
-  codigo(s, 0.6, 2.0, 6.3, 3.75, "oracle", [
-    "TYPE R_FUGA IS RECORD(            -- una copia fuera",
-    "    RENTAL_ID        RENTAL.RENTAL_ID%TYPE,",
-    "    TITULO           FILM.TITLE%TYPE,",
-    "    REPLACEMENT_COST FILM.REPLACEMENT_COST%TYPE,",
-    "    DIAS_ATRASO      NUMBER  -- ... 8 campos",
-    ");",
-    "TYPE T_UMBRAL IS VARRAY(5) OF NUMBER;",
-    "V_UMBRAL T_UMBRAL := T_UMBRAL(0, 30, 90, 180, 999999);",
-    "V_BANDA  T_BANDA  := T_BANDA('VIGENTE','RECUPERABLE',",
-    "                     'DUDOSA','PERDIDA','INCOBRABLE');",
-    "",
-    "FOR I IN 1 .. V_UMBRAL.COUNT LOOP",
-    "    IF V_FUGA.DIAS_ATRASO <= V_UMBRAL(I) THEN",
-    "        V_CONTEO(I)  := V_CONTEO(I) + 1;",
-    "        V_CAPITAL(I) := V_CAPITAL(I) + V_FUGA.REPLACEMENT_COST;",
-    "        EXIT;     -- bandas excluyentes",
-    "    END IF;",
-    "END LOOP;",
-  ], 11);
-  s.addImage({ path: path.join(IMG, "PPT_BANDAS.png"), x: 7.2, y: 1.7, w: 5.5, h: 5.5 * 446 / 1310 });
-  const bullets = [
-    { text: "183 copias fuera: 182 en plazo y 1 PERDIDA, con 171 días de atraso.", options: { bullet: true, breakLine: true } },
-    { text: "El VARRAY(5) es la política de cobranza: 5 bandas. Cambiar un umbral es cambiar un literal, no la lógica.", options: { bullet: true, breakLine: true } },
-    { text: "3 arreglos en vez de 15 variables sueltas; el RECORD viaja completo como parámetro.", options: { bullet: true, breakLine: true } },
-    { text: "En la etapa 2 las bandas pasaron a PKG_COBRANZA_INVENTARIO como VARRAY privado.", options: { bullet: true } },
-  ];
-  texto(s, bullets, { x: 7.2, y: 3.75, w: 5.5, h: 2.9, fontSize: 14, paraSpaceAfter: 8 });
-  s.addNotes("El bloque 3 recorre las copias que no han vuelto. Cada copia llega en un RECORD con sus ocho datos. Un VARRAY de cinco posiciones guarda la política de cobranza: cinco bandas de atraso. El tamaño 5 no es técnico, lo fija el negocio. Un FOR compara el atraso con cada umbral y se detiene en el primero que lo cubre. Resultado real: 182 copias en plazo y una perdida.");
+  s = nueva("CONTENIDO", "C. Bloques PL/SQL");
+  s.addText("Un RECORD trae cada copia y un VARRAY la clasifica", { placeholder: "title" });
+  punto(s, "C", "Cómo los bloques PL/SQL procesan los datos y generan información");
+  const record = ["TYPE R_FUGA IS RECORD(", "    RENTAL_ID        RENTAL.RENTAL_ID%TYPE,", "    CUSTOMER_ID      RENTAL.CUSTOMER_ID%TYPE,",
+    "    INVENTORY_ID     INVENTORY.INVENTORY_ID%TYPE,", "    TITULO           FILM.TITLE%TYPE,", "    REPLACEMENT_COST FILM.REPLACEMENT_COST%TYPE,",
+    "    RENTAL_DATE      RENTAL.RENTAL_DATE%TYPE,", "    RENTAL_DURATION  FILM.RENTAL_DURATION%TYPE,", "    DIAS_ATRASO      NUMBER", ");"];
+  let fin = consola(s, { x: 0.6, y: 1.35, w: 5.3, motor: "oracle", codigo: record, tamCodigo: 11, etiqueta: "El RECORD: una copia fuera de tienda" });
+  texto(s, [
+    { text: "Con un solo FETCH llegan los 8 datos de la copia.", options: { bullet: true, breakLine: true } },
+    { text: "El VARRAY(5) es la política de cobranza: cambiar un umbral es cambiar un número.", options: { bullet: true, breakLine: true } },
+    { text: "3 arreglos en vez de 15 variables sueltas.", options: { bullet: true } },
+  ], { x: 0.6, y: fin + 0.3, w: 5.3, h: 2.0, fontSize: 15, paraSpaceAfter: 8 });
+  const varray = ["TYPE T_UMBRAL IS VARRAY(5) OF NUMBER;", "V_UMBRAL T_UMBRAL := T_UMBRAL(0, 30, 90, 180, 999999);", "",
+    "FOR I IN 1 .. V_UMBRAL.COUNT LOOP", "    IF V_FUGA.DIAS_ATRASO <= V_UMBRAL(I) THEN", "        V_CONTEO(I)  := V_CONTEO(I)  + 1;",
+    "        V_CAPITAL(I) := V_CAPITAL(I) + V_FUGA.REPLACEMENT_COST;", "        EXIT;", "    END IF;", "END LOOP;"];
+  const bandas = leer("../../oracle/salidas/EFT_SCRIPT_salida.txt");
+  const ib = bandas.findIndex((l) => l.startsWith("BANDA          COPIAS"));
+  const alerta = bandas.filter((l) => l.includes("ALERTA: la multa")).map((l) => l.trim());
+  consola(s, { x: 6.25, y: 1.35, w: 6.45, motor: "oracle", codigo: varray, tamCodigo: 10.5, etiqueta: "El VARRAY: las 5 bandas y cómo se recorren",
+    salida: alerta.concat([""], bandas.slice(ib, ib + 6)), tamSalida: 9, pie: "Salida real del bloque 3 en sqlplus, Oracle 21c XE", resaltar: [0, 6] });
+  s.addNotes("El bloque 3 recorre las copias que no han vuelto. Cada copia llega en un RECORD con sus ocho datos, en un solo FETCH. El VARRAY tiene cinco posiciones porque la política de cobranza tiene cinco bandas; no es un límite técnico. El FOR compara el atraso con cada umbral y corta en el primero que lo cubre. El resultado real: 182 copias en plazo y una perdida, cuya multa ya vale 8 veces la copia.");
 
-  // 5. C. Cursores y excepciones -------------------------------------------
-  s = nuevo("CONTENIDO", "C. Bloques PL/SQL");
-  s.addText("C. CÓMO LOS BLOQUES PL/SQL PROCESAN LOS DATOS Y GENERAN INFORMACIÓN", { placeholder: "etiqueta" });
+  // 5. C. Cursores y excepciones ----------------------------------------------
+  s = nueva("CONTENIDO", "C. Bloques PL/SQL");
   s.addText("Dos loops anidados y excepciones que avisan del negocio", { placeholder: "title" });
-  tarjeta(s, 0.6, 1.7, 5.6, 3.1, "Loop externo", "E8F1F2");
-  texto(s, "LOOP EXTERNO · cursor sin parámetros", { x: 0.85, y: 1.85, w: 5.1, h: 0.3, fontSize: 12, bold: true, color: C.accent1 });
-  texto(s, "C_TIENDAS: recorre las 2 sucursales con su ciudad y país", { x: 0.85, y: 2.15, w: 5.1, h: 0.35, fontSize: 14, bold: true });
-  tarjeta(s, 1.0, 2.65, 4.95, 1.9, "Loop interno");
-  texto(s, "LOOP INTERNO · cursor con parámetro", { x: 1.2, y: 2.8, w: 4.6, h: 0.3, fontSize: 12, bold: true, color: C.accent1 });
-  texto(s, "C_FUGAS(P_STORE_ID): las copias fuera de esa tienda, ya unidas con INVENTORY y FILM. Se abre una vez por tienda: si abre una tercera, el código no cambia.", { x: 1.2, y: 3.1, w: 4.6, h: 1.35, fontSize: 13, color: C.accent5 });
-  s.addImage({ path: path.join(IMG, "PPT_RESPONSABILIDAD.png"), x: 0.6, y: 5.0, w: 3.7, h: 3.7 * 374 / 950 });
-  texto(s, "Bloque 2, mismo patrón: 45,8% tarde, casi igual en ambas tiendas (46,3% y 45,4%). El problema es la política, no una sucursal.", { x: 4.45, y: 5.05, w: 1.85, h: 1.6, fontSize: 12, color: C.accent5 });
-  tarjeta(s, 6.6, 1.7, 2.95, 3.6, "Predefinidas");
-  texto(s, "Predefinidas por Oracle", { x: 6.8, y: 1.85, w: 2.6, h: 0.35, fontSize: 15, bold: true, color: C.accent2 });
-  texto(s, "Falla técnica: el motor la detecta solo", { x: 6.8, y: 2.2, w: 2.6, h: 0.5, fontSize: 11, italic: true, color: C.accent5 });
+  punto(s, "C", "Cómo los bloques PL/SQL procesan los datos y generan información");
+  const loops = ["OPEN C_TIENDAS;                    -- sin parámetros", "LOOP", "    FETCH C_TIENDAS INTO V_TIENDA;", "    EXIT WHEN C_TIENDAS%NOTFOUND;",
+    "    OPEN C_FUGAS(V_TIENDA.STORE_ID);  -- con parámetro", "    LOOP", "        FETCH C_FUGAS INTO V_FUGA;", "        EXIT WHEN C_FUGAS%NOTFOUND;",
+    "        -- clasificación y excepciones", "    END LOOP;", "    CLOSE C_FUGAS;", "END LOOP;", "CLOSE C_TIENDAS;"];
+  const t2 = bandas.findIndex((l, k) => l.startsWith("=== TIENDA 2 | Woodridge") && bandas.slice(0, k).some((x) => x.includes("COPIAS FUERA DE TIENDA")));
+  consola(s, { x: 0.6, y: 1.35, w: 6.2, motor: "oracle", codigo: loops, tamCodigo: 10.5, etiqueta: "Cursor externo por tienda, cursor interno por copia",
+    salida: bandas.slice(t2, t2 + 9).map((l) => l.replace(/^\s+/, (m) => m.slice(0, 2))), tamSalida: 9, pie: "Salida real del bloque 3 para la tienda 2", resaltar: [3] });
+  texto(s, "Predefinidas por Oracle", { x: 7.25, y: 1.4, w: 5.4, h: 0.35, fontSize: 17, fontFace: THEME.headFontFace, color: H.accent1 });
+  texto(s, "Una falla técnica que el motor detecta solo.", { x: 7.25, y: 1.78, w: 5.4, h: 0.3, fontSize: 13, color: H.accent3, italic: true });
   texto(s, [
-    { text: "NO_DATA_FOUND: tienda sin gerente", options: { bullet: true, breakLine: true } },
+    { text: "NO_DATA_FOUND: una tienda sin gerente", options: { bullet: true, breakLine: true } },
     { text: "TOO_MANY_ROWS: más de un gerente", options: { bullet: true, breakLine: true } },
-    { text: "ZERO_DIVIDE: copia con costo 0", options: { bullet: true } },
-  ], { x: 6.8, y: 2.75, w: 2.65, h: 2.4, fontSize: 13, paraSpaceAfter: 6 });
-  tarjeta(s, 9.75, 1.7, 2.95, 3.6, "Propias");
-  texto(s, "Definidas por nosotros", { x: 9.95, y: 1.85, w: 2.6, h: 0.35, fontSize: 15, bold: true, color: C.accent1 });
-  texto(s, "La consulta funciona; el resultado viola una regla", { x: 9.95, y: 2.2, w: 2.6, h: 0.5, fontSize: 11, italic: true, color: C.accent5 });
+    { text: "ZERO_DIVIDE: una copia con costo 0", options: { bullet: true } },
+  ], { x: 7.25, y: 2.15, w: 5.4, h: 1.3, fontSize: 15, paraSpaceAfter: 4 });
+  texto(s, "Definidas por nosotros", { x: 7.25, y: 3.45, w: 5.4, h: 0.35, fontSize: 17, fontFace: THEME.headFontFace, color: H.dk1 });
+  texto(s, "La consulta funciona, pero rompe una regla del negocio.", { x: 7.25, y: 3.83, w: 5.4, h: 0.3, fontSize: 13, color: H.accent3, italic: true });
   texto(s, [
-    { text: "E_MULTA_SUPERA_VALOR: se disparó 1 vez, multa 8,1 veces la copia", options: { bullet: true, breakLine: true } },
-    { text: "E_TIENDA_SIN_FUGAS: buena noticia, no error", options: { bullet: true, breakLine: true } },
-    { text: "RAISE_APPLICATION_ERROR -20101 a -20304 en los objetos", options: { bullet: true } },
-  ], { x: 9.95, y: 2.75, w: 2.65, h: 2.5, fontSize: 13, paraSpaceAfter: 6 });
-  tarjeta(s, 6.6, 5.5, 6.1, 1.15, "Dónde se capturan", "FFF6E5");
-  texto(s, "Si afecta a una fila o tienda: bloque BEGIN ... EXCEPTION anidado y el recorrido sigue. Si es inesperado: WHEN OTHERS cierra los cursores. Los objetos usan SAVEPOINT y RAISE, nunca COMMIT.", { x: 6.8, y: 5.62, w: 5.75, h: 0.95, fontSize: 12.5 });
-  s.addNotes("Los bloques tienen dos niveles: el cursor sin parámetros recorre las tiendas y, por cada una, el cursor con parámetro recorre sus copias. Las excepciones predefinidas cubren fallas técnicas, como un SELECT INTO sin filas. Las propias cubren reglas que Oracle no conoce: E_MULTA_SUPERA_VALOR detectó la copia cuya multa ya vale 8 veces su costo, y ese hallazgo justifica la función de multa con tope.");
+    { text: "E_MULTA_SUPERA_VALOR saltó una vez: la multa ya es 8,1 veces la copia", options: { bullet: true, breakLine: true } },
+    { text: "E_TIENDA_SIN_FUGAS: una buena noticia, no un error", options: { bullet: true, breakLine: true } },
+    { text: "RAISE_APPLICATION_ERROR -20101 a -20304 en los objetos almacenados", options: { bullet: true } },
+  ], { x: 7.25, y: 4.2, w: 5.4, h: 1.75, fontSize: 15, paraSpaceAfter: 4 });
+  texto(s, "Si el problema es de una fila o de una tienda, se maneja en un bloque anidado y el recorrido sigue; si es inesperado, WHEN OTHERS cierra los cursores.", { x: 7.25, y: 6.05, w: 5.45, h: 0.8, fontSize: 13, color: H.accent3 });
+  s.addNotes("Las preguntas tienen dos niveles, primero la tienda y después sus copias, y por eso hay dos cursores. El externo no lleva parámetros; el interno recibe la tienda y se abre una vez por cada una. Las excepciones de Oracle cubren fallas técnicas, como un SELECT INTO sin filas. Las nuestras cubren reglas que Oracle no conoce: E_MULTA_SUPERA_VALOR marcó la copia cuya multa ya vale 8 veces su costo, y de ahí sale la función de multa con tope.");
 
-  // 6. D. Integración --------------------------------------------------------
+  // 6. D. Integración ------------------------------------------------------------
   pres.addSection({ title: "D. Integración de objetos" });
-  s = nuevo("CONTENIDO", "D. Integración de objetos");
-  s.addText("D. CÓMO SE INTEGRAN FUNCIONES, PROCEDIMIENTOS, PACKAGES Y TRIGGERS", { placeholder: "etiqueta" });
+  s = nueva("CONTENIDO", "D. Integración de objetos");
   s.addText("Cada regla está escrita una sola vez y se aplica sola", { placeholder: "title" });
-  const tipos = { evento: ["F3F5F6", "8FA3AD"], trigger: ["FBEAD8", HEX.accent4], funcion: ["DCEDEF", HEX.accent1], proc: ["E3E9F3", "4A6FA5"], tabla: ["EEEEEE", "8A8A8A"] };
+  punto(s, "D", "Cómo se integran funciones, procedimientos, packages y triggers");
+  const estilo = { evento: [H.lt2, H.accent5, H.dk1], trigger: [H.dk1, H.dk1, H.lt1], funcion: [H.lt1, H.dk1, H.dk1], proc: [H.lt1, H.accent1, H.dk1], tabla: ["DDE2E6", "DDE2E6", H.dk1] };
   const flujos = [
-    ["Un arriendo en el mesón", [["INSERT en RENTAL", "evento"], ["TRG_VALIDA_ARRIENDO\nfila · BEFORE", "trigger"], ["FN_PUEDE_ARRENDAR\nSI · INACTIVO · ATRASO · LIMITE", "funcion"], ["SP_MEDALLA_CLIENTE\nFN_LIMITE_ARRIENDOS", "proc"]], "Si no es SI: error -20303 con el motivo"],
-    ["Una devolución", [["UPDATE de RETURN_DATE", "evento"], ["TRG_TOPE_MULTA_DEVOLUCION\nfila · AFTER", "trigger"], ["FN_MULTA_CON_TOPE\nnunca más que la copia", "funcion"], ["INSERT del pago\nSEQ_PAYMENT_ID", "tabla"]], "Ese pago dispara TRG_VALIDA_PAGO_RENTAL y TRG_AUDITA_PAYMENT"],
-    ["El cierre del mes", [["PR_PROCESO_MENSUAL\nPKG_RESPONSABILIDAD_CLIENTE", "proc"], ["SP_ACTUALIZA_MEDALLAS\nSAVEPOINT, sin COMMIT", "proc"], ["FN_MEDALLA\nFN_PORCENTAJE_EN_PLAZO", "funcion"], ["CLIENTE_MEDALLA\nMERGE de 599 clientes", "tabla"]], "La gerencia: PKG_COBRANZA_INVENTARIO con fuga, rentabilidad y simulación"],
+    ["Un arriendo en el mesón", [["INSERT en RENTAL", "evento"], ["TRG_VALIDA_ARRIENDO", "trigger", "fila, BEFORE"], ["FN_PUEDE_ARRENDAR", "funcion", "SI, INACTIVO, ATRASO o LIMITE"], ["SP_MEDALLA_CLIENTE", "proc", "y FN_LIMITE_ARRIENDOS"]], "Si la respuesta no es SI, el trigger rechaza el arriendo con -20303 y el motivo."],
+    ["Una devolución", [["UPDATE de RETURN_DATE", "evento"], ["TRG_TOPE_MULTA_DEVOLUCION", "trigger", "fila, AFTER"], ["FN_MULTA_CON_TOPE", "funcion", "nunca más que la copia"], ["INSERT del pago", "tabla", "con SEQ_PAYMENT_ID"]], "Ese pago dispara TRG_VALIDA_PAGO_RENTAL y TRG_AUDITA_PAYMENT: cuatro triggers con un solo UPDATE."],
+    ["El cierre del mes", [["PR_PROCESO_MENSUAL", "proc", "PKG_RESPONSABILIDAD_CLIENTE"], ["SP_ACTUALIZA_MEDALLAS", "proc", "SAVEPOINT, sin COMMIT"], ["FN_MEDALLA", "funcion", "y FN_PORCENTAJE_EN_PLAZO"], ["CLIENTE_MEDALLA", "tabla", "MERGE de 599 clientes"]], "La gerencia usa PKG_COBRANZA_INVENTARIO: copias fuera, rentabilidad y simulación del plazo."],
   ];
   flujos.forEach(([nombre, cajas, pie], fi) => {
-    const y = 1.75 + fi * 1.72;
-    texto(s, nombre, { x: 0.6, y: y + 0.3, w: 1.7, h: 0.7, fontSize: 14, bold: true, color: C.text1 });
-    cajas.forEach(([t, tipo], ci) => {
-      const x = 2.35 + ci * 2.62;
-      const [fill, line] = tipos[tipo];
-      s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w: 2.42, h: 1.05, rectRadius: 0.08, fill: { color: fill }, line: { color: line, width: 1.25 }, objectName: t.split("\n")[0] });
-      const [a, b] = t.split("\n");
-      s.addText([{ text: a, options: { bold: true, fontSize: 10.5, breakLine: true } }, { text: b || "", options: { fontSize: 10, color: C.accent5 } }],
-        { isTextBox: true, x: x + 0.06, y: y + 0.08, w: 2.3, h: 0.9, align: "center", valign: "middle", margin: 0, color: C.text1 });
-      if (ci < cajas.length - 1) s.addShape(pres.shapes.LINE, { x: x + 2.42, y: y + 0.52, w: 0.2, h: 0, line: { color: "8FA3AD", width: 1.5, endArrowType: "triangle" } });
+    const y = 1.45 + fi * 1.78;
+    texto(s, nombre, { x: 0.6, y: y + 0.18, w: 1.6, h: 0.75, fontSize: 15, fontFace: THEME.headFontFace });
+    cajas.forEach(([t, tipo, sub], ci) => {
+      const x = 2.35 + ci * 2.6;
+      const [fill, line, col] = estilo[tipo];
+      s.addShape(pres.shapes.RECTANGLE, { x, y, w: 2.4, h: 1.05, fill: { color: fill }, line: { color: line, width: 1.25, dashType: tipo === "evento" ? "dash" : "solid" }, objectName: t });
+      const subMono = sub && /^[A-Z_]+$/.test(sub);
+      s.addText([{ text: t, options: { bold: true, fontSize: 10, breakLine: !!sub, fontFace: MONO } }].concat(sub ? [{ text: sub, options: Object.assign({ fontSize: 10.5, color: tipo === "trigger" ? "C9D1DA" : H.accent3 }, subMono ? { fontFace: MONO, fontSize: 9 } : {}) }] : []),
+        { isTextBox: true, x: x + 0.07, y: y + 0.08, w: 2.26, h: 0.89, align: "center", valign: "middle", margin: 0, color: col, fontFace: THEME.bodyFontFace });
+      if (ci < cajas.length - 1) s.addShape(pres.shapes.LINE, { x: x + 2.4, y: y + 0.52, w: 0.2, h: 0, line: { color: H.accent3, width: 1.5, endArrowType: "triangle" } });
     });
-    texto(s, pie, { x: 2.35, y: y + 1.12, w: 10.3, h: 0.3, fontSize: 11, italic: true, color: C.accent5 });
+    texto(s, pie, { x: 2.35, y: y + 1.12, w: 10.35, h: 0.32, fontSize: 12, color: H.accent3 });
   });
-  const ley = [["Evento", "evento"], ["Trigger", "trigger"], ["Función", "funcion"], ["Procedimiento", "proc"], ["Tabla", "tabla"]];
-  ley.forEach(([t, tipo], i) => {
-    const [fill, line] = tipos[tipo];
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 2.35 + i * 1.6, y: 6.75, w: 0.25, h: 0.2, rectRadius: 0.04, fill: { color: fill }, line: { color: line } });
-    texto(s, t, { x: 2.68 + i * 1.6, y: 6.73, w: 1.3, h: 0.25, fontSize: 10, color: C.accent5 });
+  [["Evento", "evento"], ["Trigger", "trigger"], ["Función", "funcion"], ["Procedimiento", "proc"], ["Tabla", "tabla"]].forEach(([t, tipo], i) => {
+    const [fill, line] = estilo[tipo];
+    s.addShape(pres.shapes.RECTANGLE, { x: 2.35 + i * 1.75, y: 6.68, w: 0.28, h: 0.2, fill: { color: fill }, line: { color: line, dashType: tipo === "evento" ? "dash" : "solid" } });
+    texto(s, t, { x: 2.71 + i * 1.75, y: 6.66, w: 1.4, h: 0.25, fontSize: 11, color: H.accent3 });
   });
-  s.addNotes("Así se conectan los objetos. En un arriendo, el trigger no repite la regla: le pregunta a FN_PUEDE_ARRENDAR, que usa la medalla y el límite del package. En una devolución, el trigger llama a la función de multa con tope e inserta el pago, y ese pago dispara la validación y la auditoría: un solo UPDATE pone en marcha cuatro triggers. Al cierre del mes, el package recalcula las medallas de los 599 clientes con un MERGE.");
+  s.addNotes("Los objetos se llaman entre sí. En un arriendo, el trigger no repite la regla: le pregunta a FN_PUEDE_ARRENDAR, que usa la medalla y el límite del package. En una devolución, el trigger llama a la multa con tope e inserta el pago, y ese pago dispara la validación y la auditoría. Al cierre del mes, el package recalcula las medallas de los 599 clientes con un solo MERGE.");
 
-  // 7. D. Packages y triggers ----------------------------------------------
-  s = nuevo("CONTENIDO", "D. Integración de objetos");
-  s.addText("D. CÓMO SE INTEGRAN FUNCIONES, PROCEDIMIENTOS, PACKAGES Y TRIGGERS", { placeholder: "etiqueta" });
-  s.addText("Packages: lo público es la puerta, lo privado es la política", { placeholder: "title" });
-  const paquetes = [
-    ["PKG_RESPONSABILIDAD_CLIENTE", "Cómo se comporta cada cliente",
-      "FN_MEDALLA · FN_LIMITE_ARRIENDOS · PR_REPORTE_TIENDA · PR_PROCESO_MENSUAL",
-      "Umbrales ORO y PLATA · límites por medalla · FN_TASA_ESPERADA · FN_INDICE_AJUSTADO",
-      "2 min 41 s → 2 s", "el proceso de 599 clientes, con RESULT_CACHE"],
+  // 7. D. Packages ---------------------------------------------------------------
+  s = nueva("CONTENIDO", "D. Integración de objetos");
+  s.addText("Packages: lo público se pide, lo privado es la política", { placeholder: "title" });
+  punto(s, "D", "Cómo se integran funciones, procedimientos, packages y triggers");
+  const paquetes = [["PKG_RESPONSABILIDAD_CLIENTE", "Cómo se comporta cada cliente",
+      "FN_MEDALLA, FN_LIMITE_ARRIENDOS, PR_REPORTE_TIENDA, PR_PROCESO_MENSUAL",
+      "Umbrales ORO y PLATA, límites por medalla, FN_TASA_ESPERADA, FN_INDICE_AJUSTADO"],
     ["PKG_COBRANZA_INVENTARIO", "Lo que mira la gerencia financiera",
-      "PR_REPORTE_FUGA · PR_REPORTE_FUGA_TIENDA · PR_REPORTE_RENTABILIDAD · PR_SIMULA_PLAZO · PR_PROCESO_MENSUAL",
-      "VARRAY de bandas y umbrales · FN_CLASIFICA_BANDA · PR_IMPRIMIR",
-      "−16.410 USD", "por bajar los atrasos de 45,8% a 14,0% con 3 días más"],
-  ];
-  paquetes.forEach(([n, rol, pub, priv, g, e], i) => {
-    const x = 0.6 + i * 6.15;
-    tarjeta(s, x, 1.65, 5.95, 3.55, n);
-    texto(s, n, { x: x + 0.25, y: 1.8, w: 5.5, h: 0.4, fontSize: 17, bold: true });
-    texto(s, rol, { x: x + 0.25, y: 2.18, w: 5.5, h: 0.3, fontSize: 12, italic: true, color: C.accent5 });
-    pastilla(s, x + 0.25, 2.6, 1.0, "Público", HEX.accent1);
-    texto(s, pub, { x: x + 1.4, y: 2.6, w: 4.35, h: 0.75, fontSize: 12 });
-    pastilla(s, x + 0.25, 3.45, 1.0, "Privado", HEX.accent5);
-    texto(s, priv, { x: x + 1.4, y: 3.45, w: 4.35, h: 0.75, fontSize: 12 });
-    texto(s, g, { x: x + 0.25, y: 4.3, w: 2.6, h: 0.6, fontSize: 24, bold: true, color: i ? C.accent2 : C.accent1 });
-    texto(s, e, { x: x + 2.9, y: 4.36, w: 2.85, h: 0.7, fontSize: 12, color: C.accent5 });
+      "PR_REPORTE_FUGA, PR_REPORTE_FUGA_TIENDA, PR_REPORTE_RENTABILIDAD, PR_SIMULA_PLAZO, PR_PROCESO_MENSUAL",
+      "VARRAY de bandas y umbrales, FN_CLASIFICA_BANDA, PR_IMPRIMIR"]];
+  let yp = 1.4;
+  paquetes.forEach(([n, rol, pub, priv]) => {
+    const y = yp;
+    const lineasPub = Math.ceil(("Público  " + pub).length / 52);
+    texto(s, n, { x: 0.6, y, w: 6.0, h: 0.35, fontSize: 15, bold: true, fontFace: MONO });
+    texto(s, rol, { x: 0.6, y: y + 0.38, w: 6.0, h: 0.3, fontSize: 13, color: H.accent3, italic: true });
+    texto(s, [{ text: "Público  ", options: { bold: true, color: H.accent1 } }, { text: pub }], { x: 0.6, y: y + 0.78, w: 6.0, h: lineasPub * 0.24, fontSize: 13 });
+    const yPriv = y + 0.78 + lineasPub * 0.24 + 0.14;
+    texto(s, [{ text: "Privado  ", options: { bold: true, color: H.accent3 } }, { text: priv }], { x: 0.6, y: yPriv, w: 6.0, h: 0.5, fontSize: 13 });
+    yp = yPriv + 0.5 + 0.2;
   });
-  tarjeta(s, 0.6, 5.4, 5.95, 1.3, "Triggers de fila");
-  texto(s, "3 triggers de fila (FOR EACH ROW)", { x: 0.85, y: 5.5, w: 5.5, h: 0.3, fontSize: 14, bold: true, color: C.accent4 });
-  texto(s, "VALIDA_PAGO_RENTAL, VALIDA_ARRIENDO y TOPE_MULTA_DEVOLUCION: necesitan los datos de cada fila con :NEW.", { x: 0.85, y: 5.85, w: 5.5, h: 0.8, fontSize: 12.5 });
-  tarjeta(s, 6.75, 5.4, 5.95, 1.3, "Triggers de sentencia");
-  texto(s, "3 triggers de sentencia", { x: 7.0, y: 5.5, w: 5.5, h: 0.3, fontSize: 14, bold: true, color: C.accent4 });
-  texto(s, "BLOQUEA_BORRADO_RENTAL y AUDITA_RENTAL / AUDITA_PAYMENT: una vez por orden, aunque cambie miles de filas o ninguna.", { x: 7.0, y: 5.85, w: 5.5, h: 0.8, fontSize: 12.5 });
-  s.addNotes("Cada package reúne una responsabilidad del negocio. La especificación muestra solo lo que otros necesitan llamar; los umbrales y las bandas quedan privados, se cambian recompilando el body y nadie de afuera puede usarlos: Oracle responde PLS-00302. PKG_COBRANZA_INVENTARIO entrega a la gerencia el dilema completo: alargar el plazo baja los atrasos, pero cuesta 16.410 dólares. Los triggers de fila validan cada arriendo o pago; los de sentencia bloquean borrados y auditan una vez por orden.");
+  texto(s, "Los triggers de fila (VALIDA_PAGO_RENTAL, VALIDA_ARRIENDO, TOPE_MULTA_DEVOLUCION) leen cada fila con :NEW. Los de sentencia (BLOQUEA_BORRADO_RENTAL, AUDITA_RENTAL, AUDITA_PAYMENT) corren una vez por orden.", { x: 0.6, y: Math.max(yp, 5.85), w: 6.0, h: 0.85, fontSize: 12, color: H.accent3 });
+  const simula = sinVacias(leer("q_simula.out"));
+  consola(s, { x: 7.0, y: 1.35, w: 5.7, motor: "oracle", codigo: ["BEGIN", "  PKG_COBRANZA_INVENTARIO.PR_SIMULA_PLAZO(3);", "END;"], tamCodigo: 11,
+    etiqueta: "Lo que la gerencia puede pedir: simular 3 días más de plazo", salida: simula, tamSalida: 10, resaltar: [2, 5] });
+  texto(s, "Atrasos de 45,8% a 14,0%, pero 16.410 USD menos en multas. El package da los números; la decisión es de la gerencia.", { x: 7.0, y: 4.9, w: 5.7, h: 0.9, fontSize: 15 });
+  s.addNotes("Cada package agrupa un área del negocio. En la especificación está solo lo que otros pueden llamar; los umbrales y las bandas quedan privados, se cambian recompilando el body, y si alguien de afuera intenta usarlos Oracle responde PLS-00302. Aquí se ve para qué sirve: la gerencia pide la simulación y obtiene el dilema completo, menos atrasos a cambio de 16 mil dólares menos de multas.");
 
-  // 8. D. Validación y reutilización ----------------------------------------
-  s = nuevo("CONTENIDO", "D. Integración de objetos");
-  s.addText("D. CÓMO SE INTEGRAN FUNCIONES, PROCEDIMIENTOS, PACKAGES Y TRIGGERS", { placeholder: "etiqueta" });
-  s.addText("Probado de punta a punta y listo para otras aplicaciones", { placeholder: "title" });
-  [["22 / 22", "objetos en estado VALID", C.accent1], ["0", "filas en USER_ERRORS", C.accent1], ["33 / 33", "cifras H1 a H10 verificadas en Oracle", C.accent3], ["31 s", "instalación completa sobre un esquema limpio", C.accent4]].forEach(([g, e, col], i) => {
-    const x = 0.6 + i * 3.08;
-    tarjeta(s, x, 1.7, 2.88, 1.85, "Prueba " + (i + 1));
-    texto(s, g, { x: x + 0.25, y: 1.85, w: 2.5, h: 0.8, fontSize: 40, bold: true, color: col });
-    texto(s, e, { x: x + 0.25, y: 2.7, w: 2.45, h: 0.7, fontSize: 13, color: C.accent5 });
-  });
-  texto(s, "Una aplicación web, un reporte gerencial o un job los usa igual que SQL Developer:", { x: 0.6, y: 3.95, w: 7.0, h: 0.35, fontSize: 14, bold: true });
-  codigo(s, 0.6, 4.6, 7.0, 2.05, "oracle", [
-    "SELECT C.CUSTOMER_ID,",
-    "       PKG_RESPONSABILIDAD_CLIENTE.FN_MEDALLA(C.CUSTOMER_ID) MEDALLA,",
-    "       FN_PUEDE_ARRENDAR(C.CUSTOMER_ID)                      PUEDE",
-    "FROM   CUSTOMER C WHERE C.STORE_ID = 1;",
-    "",
-    "CALL PKG_COBRANZA_INVENTARIO.PR_REPORTE_RENTABILIDAD(1);",
-  ], 11);
-  tarjeta(s, 7.9, 3.95, 4.8, 2.7, "Reutilización");
-  texto(s, [
-    { text: "Funciones dentro de un SELECT: la regla no se copia, se llama.", options: { bullet: true, breakLine: true } },
-    { text: "Parámetros en vez de valores fijos: sirve para cualquier tienda o cliente.", options: { bullet: true, breakLine: true } },
-    { text: "Ningún objeto hace COMMIT: se suman a la transacción de quien llama.", options: { bullet: true, breakLine: true } },
-    { text: "PR_PROCESO_MENSUAL programado con DBMS_SCHEDULER.", options: { bullet: true } },
-  ], { x: 8.15, y: 4.15, w: 4.35, h: 2.4, fontSize: 13, paraSpaceAfter: 6 });
-  s.addNotes("Probamos todo sobre un esquema recién instalado: el script consolidado instala los 22 objetos en 31 segundos, sin errores de compilación, y compara 33 cifras con las del informe, todas OK. Los objetos están hechos para reutilizarse: una aplicación de mesón llama a FN_PUEDE_ARRENDAR en un SELECT, y como no hacen COMMIT, se combinan dentro de la transacción de quien los use.");
+  // 8. D. Validación y reutilización -------------------------------------------
+  s = nueva("CONTENIDO", "D. Integración de objetos");
+  s.addText("Probado desde cero y listo para otras aplicaciones", { placeholder: "title" });
+  punto(s, "D", "Cómo se integran funciones, procedimientos, packages y triggers");
+  const estado = sinVacias(leer("q_estado.out"));
+  consola(s, { x: 0.6, y: 1.35, w: 5.9, motor: "oracle", tamCodigo: 10.5, tamSalida: 10.5, etiqueta: "Después de instalar el script completo sobre un esquema limpio",
+    codigo: ["SELECT STATUS, COUNT(*) AS OBJETOS", "FROM   USER_OBJECTS", "WHERE  OBJECT_NAME IN ( /* los 20 objetos del proyecto */ )", "GROUP  BY STATUS;", "", "SELECT COUNT(*) AS ERRORES FROM USER_ERRORS;"],
+    salida: estado, resaltar: [2, 7] });
+  const todos = sinVacias(leer("q_puede_todos.out"));
+  consola(s, { x: 6.8, y: 1.35, w: 5.9, motor: "oracle", tamCodigo: 10.5, tamSalida: 10.5, etiqueta: "Una aplicación del mesón usaría la función dentro de un SELECT",
+    codigo: ["SELECT FN_PUEDE_ARRENDAR(CUSTOMER_ID) AS RESPUESTA,", "       COUNT(*) AS CLIENTES", "FROM   CUSTOMER", "GROUP  BY FN_PUEDE_ARRENDAR(CUSTOMER_ID)", "ORDER  BY CLIENTES DESC;"],
+    salida: todos });
+  cifra(s, 0.6, 5.55, 3.0, "33 de 33", "cifras H1 a H10 dan OK", H.dk1, 32);
+  cifra(s, 3.75, 5.55, 3.0, "31 s", "para instalar los 22 objetos", H.dk1, 32);
+  texto(s, "Ningún objeto hace COMMIT, así que se suman a la transacción de quien los llame. El proceso mensual se puede programar con DBMS_SCHEDULER.", { x: 6.8, y: 5.6, w: 5.9, h: 1.0, fontSize: 14, color: H.accent3 });
+  s.addNotes("Probamos todo sobre un esquema recién instalado: el script deja los 22 objetos válidos en 31 segundos, sin errores de compilación, y las 33 cifras del informe dan OK. A la derecha se ve cómo se reutiliza: la misma función que usa el trigger responde dentro de un SELECT, y eso es lo que llamaría una aplicación del mesón.");
 
-  // 9. E. Relacional vs documentos ----------------------------------------
+  // 9. E. Película-actor ----------------------------------------------------------
   pres.addSection({ title: "E y F. Modelo no relacional" });
-  s = nuevo("CONTENIDO", "E y F. Modelo no relacional");
-  s.addText("E. DIFERENCIAS ENTRE EL MODELO RELACIONAL Y EL NO RELACIONAL", { placeholder: "etiqueta" });
-  s.addText("Película-actor: 2 JOIN en Oracle, una sola lectura en MongoDB", { placeholder: "title" });
-  ["FILM", "FILM_ACTOR", "ACTOR"].forEach((t, i) => {
-    const x = 0.6 + i * 2.05;
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 1.75, w: 1.75, h: 0.55, rectRadius: 0.06, fill: { color: "FBE9E6" }, line: { color: HEX.accent2, width: 1 }, objectName: t });
-    texto(s, t, { x, y: 1.88, w: 1.75, h: 0.3, fontSize: 12, bold: true, align: "center", color: C.accent2 });
-    if (i < 2) s.addShape(pres.shapes.LINE, { x: x + 1.75, y: 2.02, w: 0.3, h: 0, line: { color: HEX.accent2, width: 1.25 } });
-  });
-  codigo(s, 0.6, 2.85, 5.85, 2.3, "oracle", [
-    "SELECT a.first_name, a.last_name",
-    "FROM   film f",
-    "JOIN   film_actor fa ON fa.film_id  = f.film_id",
-    "JOIN   actor a       ON a.actor_id  = fa.actor_id",
-    "WHERE  f.title = 'ACADEMY DINOSAUR';",
-  ], 12);
-  texto(s, "≡", { x: 6.45, y: 3.35, w: 0.45, h: 0.8, fontSize: 40, bold: true, color: C.accent5, align: "center" });
-  codigo(s, 6.9, 1.85, 5.8, 3.3, "mongo", [
-    "{ filmId: 1, title: 'ACADEMY DINOSAUR',",
-    "  category: { categoryId: 6, name: 'Documentary' },",
-    "  actors: [",
-    "    { actorId: 188, firstName: 'ROCK', lastName: 'DUKAKIS' },",
-    "    { actorId: 198, firstName: 'MARY', lastName: 'KEITEL' }, ...",
-    "  ] }",
-    "",
-    "db.film.findOne({ title: 'ACADEMY DINOSAUR' },",
-    "  { 'actors.firstName': 1, 'actors.lastName': 1 })",
-  ], 10);
-  [["5.462", "relaciones película-actor conservadas, igual que Oracle"], ["0 JOIN", "el reparto se lee con la película, sin $lookup"], ["multikey", "índice en actors.actorId: las películas de un actor sin recorrer las 1.000"]].forEach(([g, e], i) => {
-    const x = 0.6 + i * 4.1;
-    texto(s, g, { x, y: 5.5, w: 3.9, h: 0.6, fontSize: 28, bold: true, color: C.accent3 });
-    texto(s, e, { x, y: 6.1, w: 3.8, h: 0.6, fontSize: 13, color: C.accent5 });
-  });
-  s.addNotes("La diferencia se ve mejor en una relación muchos a muchos. En Oracle, película y actor se unen por la tabla puente FILM_ACTOR, y leer el reparto exige dos JOIN. En MongoDB el reparto vive dentro de la película como referencia extendida: el id del actor para cruzar con su colección y el nombre para mostrarlo sin $lookup. Conservamos las 5.462 relaciones y un índice multikey permite buscar las películas de un actor.");
+  s = nueva("CONTENIDO", "E y F. Modelo no relacional");
+  s.addText("Película-actor: 2 JOIN en Oracle, una lectura en MongoDB", { placeholder: "title" });
+  punto(s, "E", "Diferencias entre el modelo relacional y el no relacional");
+  const pel_sql = leer("q_pelicula.sql").slice(3);
+  const pel_ora = sinVacias(leer("q_pelicula.out"));
+  const pel_mon = leer("q_pelicula_mongo.out");
+  consola(s, { x: 0.6, y: 1.3, w: 5.75, motor: "oracle", codigo: pel_sql, salida: pel_ora, tamCodigo: 11, tamSalida: 9 });
+  equivale(s, 6.42, 3.3);
+  const fm = consola(s, { x: 6.95, y: 1.3, w: 5.75, motor: "mongo", tamCodigo: 11, tamSalida: 9,
+    codigo: ["db.film.findOne(", "  { title: 'ACADEMY DINOSAUR' },", "  { _id: 0, title: 1,", "    'actors.firstName': 1, 'actors.lastName': 1 })"], salida: pel_mon });
+  texto(s, "En Oracle el reparto está en la tabla puente FILM_ACTOR. En MongoDB va dentro de la película, con el id del actor y su nombre: las 5.462 relaciones se conservan y un índice multikey en actors.actorId busca las películas de un actor sin recorrer las 1.000.", { x: 6.95, y: fm + 0.2, w: 5.75, h: 1.3, fontSize: 13, color: H.accent3 });
+  s.addNotes("La diferencia se nota en una relación muchos a muchos. En Oracle, para saber el reparto de una película hay que unir tres tablas. En MongoDB el reparto viaja dentro de la película: el id del actor, para cruzar con su colección, y el nombre, para mostrarlo sin otra consulta. Es el mismo resultado, 10 actores, en una sola lectura.");
 
-  // 10. E. Comparación -------------------------------------------------------
-  s = nuevo("CONTENIDO", "E y F. Modelo no relacional");
-  s.addText("E. DIFERENCIAS ENTRE EL MODELO RELACIONAL Y EL NO RELACIONAL", { placeholder: "etiqueta" });
-  s.addText("Mismo negocio, dos formas de guardarlo, cada una donde rinde", { placeholder: "title" });
-  const comp = [
-    ["", "Oracle (relacional)", "MongoDB (documentos)"],
-    ["Estructura", "Tablas con esquema fijo, normalizadas", "Documentos con subdocumentos y arreglos; esquema flexible"],
-    ["Integridad", "PK, FK, CHECK y triggers: el motor la garantiza", "La garantiza el código: índices únicos y filtros antes de borrar"],
-    ["Leer la ficha de un cliente", "6 tablas con JOIN", "Un findOne: arriendos y pagos embebidos"],
+  // 10. E. Comparación -------------------------------------------------------------
+  s = nueva("CONTENIDO", "E y F. Modelo no relacional");
+  s.addText("Mismo negocio, dos formas de guardarlo", { placeholder: "title" });
+  punto(s, "E", "Diferencias entre el modelo relacional y el no relacional");
+  const comp = [["", "Oracle (relacional)", "MongoDB (documentos)"],
+    ["Estructura", "Tablas con esquema fijo y normalizadas", "Documentos con subdocumentos y arreglos; el esquema es flexible"],
+    ["Integridad", "PK, FK, CHECK y triggers: la garantiza el motor", "La garantiza el código: índices únicos y filtros antes de borrar"],
+    ["Leer la ficha de un cliente", "6 tablas unidas con JOIN", "Un findOne, con arriendos y pagos adentro"],
     ["Cambiar el esquema", "ALTER TABLE sobre tablas con datos", "Se agrega el campo en los documentos nuevos"],
-    ["Transacciones", "ACID entre varias tablas", "Atómica por documento; entre documentos, solo si se pide"],
-  ];
+    ["Transacciones", "ACID entre varias tablas", "Atómica por documento; entre documentos, solo si se pide"]];
   s.addTable(comp.map((f, i) => f.map((c, j) => ({ text: c, options: i === 0
-    ? { bold: true, color: C.background1, fill: { color: j === 1 ? C.accent2 : j === 2 ? C.accent3 : C.text2 } }
-    : { bold: j === 0, color: C.text1, fill: { color: i % 2 ? C.background1 : "F7F9FA" } } }))), {
-    x: 0.6, y: 1.65, w: 12.1, colW: [2.9, 4.4, 4.8], fontSize: 13, rowH: 0.55, valign: "middle",
-    border: { type: "solid", pt: 0.5, color: "DDE3E6" }, margin: [0.04, 0.12, 0.04, 0.12],
+    ? { bold: true, color: j === 1 ? H.accent1 : j === 2 ? H.accent2 : H.dk1, fill: { color: H.lt1 } }
+    : { bold: j === 0, color: H.dk1, fill: { color: H.lt1 } } }))), {
+    x: 0.6, y: 1.4, w: 12.1, colW: [2.9, 4.4, 4.8], fontSize: 14, rowH: 0.6, valign: "middle", fontFace: THEME.bodyFontFace,
+    border: { type: "solid", pt: 0.75, color: H.lt2 }, margin: [0.05, 0.14, 0.05, 0.14],
   });
-  tarjeta(s, 0.6, 5.35, 5.95, 1.35, "Oracle en la solución", "FBEFED");
-  texto(s, "Oracle se queda con lo que no puede fallar", { x: 0.85, y: 5.47, w: 5.5, h: 0.35, fontSize: 14, bold: true, color: C.accent2 });
-  texto(s, "Multas, pagos, bloqueos y auditoría: es la fuente de verdad, y cada cifra de MongoDB se verificó contra ella.", { x: 0.85, y: 5.85, w: 5.5, h: 0.8, fontSize: 12.5 });
-  tarjeta(s, 6.75, 5.35, 5.95, 1.35, "MongoDB en la solución", "E6F2EE");
-  texto(s, "MongoDB se queda con lo que se lee completo", { x: 7.0, y: 5.47, w: 5.5, h: 0.35, fontSize: 14, bold: true, color: C.accent3 });
-  texto(s, "La ficha del cliente en el mesón y el catálogo que crece: un actor sin películas o un idioma nuevo ya tienen dónde ir.", { x: 7.0, y: 5.85, w: 5.5, h: 0.8, fontSize: 12.5 });
-  s.addNotes("No reemplazamos una base por otra: cada una hace lo que mejor hace. Oracle garantiza la integridad con el motor, por eso las reglas de dinero siguen ahí. MongoDB lee una entidad completa sin JOIN y acepta cambios de estructura sin migrar tablas. El costo es que la integridad entre colecciones la escribimos nosotros, con índices únicos y filtros antes de borrar.");
+  texto(s, "Oracle se queda con lo que no puede fallar", { x: 0.6, y: 5.35, w: 5.9, h: 0.4, fontSize: 18, fontFace: THEME.headFontFace, color: H.accent1 });
+  texto(s, "Multas, pagos, bloqueos y auditoría. Es la fuente de verdad, y cada cifra de MongoDB se comparó con ella.", { x: 0.6, y: 5.8, w: 5.9, h: 0.9, fontSize: 14 });
+  texto(s, "MongoDB se queda con lo que se lee completo", { x: 6.8, y: 5.35, w: 5.9, h: 0.4, fontSize: 18, fontFace: THEME.headFontFace, color: H.accent2 });
+  texto(s, "La ficha del cliente en el mesón y un catálogo que crece: un actor sin películas o un idioma nuevo ya tienen dónde ir.", { x: 6.8, y: 5.8, w: 5.9, h: 0.9, fontSize: 14 });
+  s.addNotes("No cambiamos una base por la otra; cada una hace lo que mejor sabe. Oracle garantiza la integridad desde el motor, por eso las reglas con plata siguen ahí. MongoDB lee la entidad completa sin JOIN y acepta cambios de estructura sin migrar tablas. El precio es que la integridad entre colecciones la escribimos nosotros, con índices únicos y filtros antes de borrar.");
 
-  // 11. F. Por qué documentos -----------------------------------------------
-  s = nuevo("CONTENIDO", "E y F. Modelo no relacional");
-  s.addText("F. POR QUÉ ELEGIMOS UN MODELO DE DOCUMENTOS", { placeholder: "etiqueta" });
-  s.addText("Documentos, porque Sakila se lee por entidades completas", { placeholder: "title" });
-  const tiposNoSQL = [
-    ["Clave-valor", "Solo busca por la clave. Sakila consulta por categoría, actor y fechas.", false],
-    ["Columnar", "Hecho para escrituras masivas. Sakila tiene 16.044 arriendos.", false],
-    ["Grafos", "Serviría para película-actor, pero el resto del negocio no es de relaciones.", false],
-    ["Documentos", "Cliente con arriendos y pagos, película con reparto, tienda con copias: se leen juntos.", true],
-  ];
-  tiposNoSQL.forEach(([t, d, ok], i) => {
-    const y = 1.7 + i * 1.25;
-    tarjeta(s, 0.6, y, 5.2, 1.1, t, ok ? "E6F2EE" : C.background1);
-    texto(s, ok ? "✓" : "✕", { x: 0.8, y: y + 0.22, w: 0.5, h: 0.6, fontSize: 26, bold: true, color: ok ? C.accent3 : C.accent2, align: "center" });
-    texto(s, t, { x: 1.45, y: y + 0.12, w: 4.2, h: 0.35, fontSize: 15, bold: true, color: ok ? C.accent3 : C.text1 });
-    texto(s, d, { x: 1.45, y: y + 0.47, w: 4.2, h: 0.6, fontSize: 12, color: C.accent5 });
+  // 11. F. Por qué documentos -------------------------------------------------------
+  s = nueva("CONTENIDO", "E y F. Modelo no relacional");
+  s.addText("Documentos: Sakila se lee por entidades completas", { placeholder: "title" });
+  punto(s, "F", "Por qué elegimos un modelo de documentos");
+  [["Clave-valor", "Solo busca por la clave, y Sakila consulta por categoría, actor y fechas.", false],
+   ["Columnar", "Pensada para escrituras masivas, y Sakila tiene 16.044 arriendos.", false],
+   ["Grafos", "Serviría para película-actor, pero el resto del negocio no es de relaciones.", false],
+   ["Documentos", "Cliente con arriendos y pagos, película con reparto, tienda con copias: se leen juntos.", true]].forEach(([t, d, ok], i) => {
+    const y = 1.45 + i * 1.3;
+    texto(s, ok ? "✓" : "✕", { x: 0.6, y, w: 0.45, h: 0.5, fontSize: 24, color: ok ? H.accent2 : H.accent3, bold: true });
+    texto(s, t, { x: 1.15, y, w: 4.6, h: 0.4, fontSize: 18, fontFace: THEME.headFontFace, color: ok ? H.accent2 : H.dk1 });
+    texto(s, d, { x: 1.15, y: y + 0.42, w: 4.6, h: 0.75, fontSize: 13.5, color: H.accent3 });
   });
-  s.addImage({ path: MODELO_MONGO, x: 6.1, y: 1.75, w: 6.6, h: 6.6 * 1720 / 3000 });
-  texto(s, "Embeber si es 1:1 o 1:pocos y se lee junto · referenciar si es muchos a muchos o un catálogo que existe solo · referencia extendida si se necesitan las dos cosas", { x: 6.1, y: 5.65, w: 6.6, h: 0.9, fontSize: 12, italic: true, color: C.accent5 });
-  s.addNotes("Hay cuatro tipos de bases NoSQL. Clave-valor no sirve porque Sakila consulta por muchos campos. Columnar está pensada para volúmenes que Sakila no tiene. Grafos serviría solo para película-actor. El negocio es jerárquico: un cliente tiene sus arriendos y cada arriendo su pago; una película su reparto; una tienda sus copias. Por eso documentos. El modelo final tiene 7 colecciones, y la regla para cada relación fue embeber, referenciar o usar referencia extendida.");
+  s.addImage({ path: MODELO_MONGO, x: 6.1, y: 1.4, w: 6.6, h: 6.6 * 1720 / 3000, altText: "Modelo final de la base sakila en MongoDB: siete colecciones y cómo se relacionan" });
+  texto(s, "Embebemos si la relación es 1:1 o 1:pocos y se lee junta, referenciamos si es muchos a muchos o un catálogo que existe solo, y usamos referencia extendida si hacen falta las dos cosas.", { x: 6.1, y: 5.3, w: 6.6, h: 1.0, fontSize: 13, color: H.accent3 });
+  s.addNotes("Hay cuatro tipos de bases NoSQL. Clave-valor no sirve porque Sakila busca por muchos campos. Columnar está hecha para volúmenes que Sakila no tiene. Grafos serviría solo para película-actor. El negocio es jerárquico: un cliente tiene sus arriendos y cada arriendo su pago, una película su reparto, una tienda sus copias. Por eso documentos, con siete colecciones y una regla clara para cada relación.");
 
-  // 12. G. CRUD: leer --------------------------------------------------------
+  // 12. G. CRUD 1 ----------------------------------------------------------------------
   pres.addSection({ title: "G. CRUD en MongoDB" });
-  s = nuevo("CONTENIDO", "G. CRUD en MongoDB");
-  s.addText("G. CÓMO SE IMPLEMENTARON LAS OPERACIONES CRUD: UN FLUJO DE NEGOCIO COMPLETO", { placeholder: "etiqueta" });
-  s.addText("Un arriendo en el mesón (1 de 2): buscar, validar y recomendar", { placeholder: "title" });
-  const lectura = [
-    [ico.calendario, "0 · Read", "Fecha de corte: el último arriendo", "= FN_FECHA_CORTE"],
-    [ico.buscar, "1 · Read", "Busca a MARY SMITH por apellido (find con proyección)", "= SELECT en CUSTOMER"],
-    [ico.usuario, "2 · Read", "¿Puede arrendar? $filter + $lookup + $dateDiff", "= FN_PUEDE_ARRENDAR"],
-    [ico.estrella, "3 · Read", "Su categoría favorita según lo que vio: Classics", "= JOIN de 4 tablas"],
-    [ico.caja, "4 · Read", "Copias libres en la tienda 1 que no ha visto: ARIZONA BANG", "= INVENTORY sin arriendo abierto"],
-  ];
-  lectura.forEach(([img, paso, d, eq], i) => {
-    const y = 1.7 + i * 1.0;
-    s.addShape(pres.shapes.OVAL, { x: 0.6, y: y + 0.08, w: 0.7, h: 0.7, fill: { color: "DCEDEF" }, line: { color: "DCEDEF" } });
-    s.addImage({ data: img, x: 0.78, y: y + 0.26, w: 0.34, h: 0.34 });
-    texto(s, paso, { x: 1.5, y: y + 0.02, w: 1.3, h: 0.3, fontSize: 12, bold: true, color: C.accent1 });
-    texto(s, d, { x: 1.5, y: y + 0.32, w: 5.3, h: 0.35, fontSize: 14 });
-    texto(s, eq, { x: 1.5, y: y + 0.63, w: 5.3, h: 0.3, fontSize: 11.5, italic: true, color: C.accent2 });
+  s = nueva("CONTENIDO", "G. CRUD en MongoDB");
+  s.addText("Arriendo en el mesón (1 de 2): buscar y validar", { placeholder: "title" });
+  punto(s, "G", "Cómo implementamos las operaciones CRUD: un flujo de negocio completo");
+  const pasos = ["0 Fecha de corte", "1 Buscar al cliente", "2 ¿Puede arrendar?", "3 Categoría favorita", "4 Copias libres"];
+  pasos.forEach((p, i) => {
+    const x = 0.6 + i * 2.45;
+    texto(s, "Read", { x, y: 1.3, w: 2.2, h: 0.25, fontSize: 11, bold: true, color: H.accent2 });
+    texto(s, p, { x, y: 1.55, w: 2.3, h: 0.35, fontSize: 15, fontFace: THEME.headFontFace, color: i === 2 ? H.dk1 : H.accent3 });
   });
-  s.addImage({ path: path.join(IMG, "PPT_PUEDE_ARRENDAR.png"), x: 7.3, y: 1.7, w: 3.95, h: 3.95 * 804 / 808 });
-  tarjeta(s, 7.3, 5.8, 5.4, 0.9, "Mismo resultado que Oracle", "FFF6E5");
-  texto(s, "Mismo resultado que Oracle: el cliente 554 queda bloqueado por la copia de ACADEMY DINOSAUR con 171 días de atraso.", { x: 7.5, y: 5.9, w: 5.05, h: 0.75, fontSize: 12.5 });
-  s.addNotes("Para el CRUD mostramos un flujo de negocio completo: lo que hace el encargado del mesón cuando llega un cliente. Primero lee: busca a MARY SMITH, valida si puede arrendar con la misma regla de FN_PUEDE_ARRENDAR escrita como agregación, y como contraste el cliente 554 da ATRASO, igual que en Oracle. Después recomienda películas de su categoría favorita con copias libres en la tienda.");
+  const puede = sinVacias(leer("q_puede.out"));
+  const fo12 = consola(s, { x: 0.6, y: 2.2, w: 5.75, motor: "oracle", tamCodigo: 10.5, tamSalida: 10.5,
+    codigo: leer("q_puede.sql").slice(2), salida: puede, resaltar: [3], etiqueta: "Oracle SQL: la función FN_PUEDE_ARRENDAR" });
+  equivale(s, 6.42, 3.6);
+  const m1 = tramoMongo("puede_1"), m554 = tramoMongo("puede_554");
+  const fm12 = consola(s, { x: 6.95, y: 2.2, w: 5.75, motor: "mongo", tamCodigo: 10, tamSalida: 9.5, etiqueta: "MongoDB (mongosh): la misma regla como agregación (extracto)",
+    codigo: ["db.customer.aggregate([", "  { $match: { customerId: id } },", "  { $project: { ...", "      pendientes: { $filter: {", "        input: '$rentals', as: 'r',", "        cond: { $eq: ['$$r.returnDate', null] } } } } },",
+      "  { $lookup: { from: 'store', ... } },   // la copia", "  { $lookup: { from: 'film', ... } },    // su plazo", "  { $set: { diasAtraso: { $dateDiff: ... } } }, ...", "])"],
+    salida: [m1.find((l) => l.includes("nombre")).trim() + " " + m1.find((l) => l.includes("respuesta")).trim()].concat(m554.filter((l) => /nombre|peorAtraso|copiaVencida|respuesta/.test(l)).map((l) => l.trim())),
+    pie: "Salida real en mongosh (campos principales de cada cliente)", resaltar: [4] });
+  texto(s, "Después recomienda según lo que ya vio (Classics) y busca copias libres en la tienda 1: ARIZONA BANG, copia 167.", { x: 0.6, y: Math.max(fo12, fm12) + 0.3, w: 12.1, h: 0.5, fontSize: 14, color: H.accent3 });
+  s.addNotes("Para el CRUD mostramos lo que hace el encargado del mesón cuando llega un cliente. Primero lee: busca a MARY SMITH y revisa si puede arrendar. A la izquierda está la función de Oracle y a la derecha la misma regla escrita como agregación en MongoDB. Los dos dan lo mismo: MARY SMITH puede, y el cliente 554 queda bloqueado por la copia de ACADEMY DINOSAUR con 171 días de atraso.");
 
-  // 13. G. CRUD: crear, actualizar, borrar ---------------------------------
-  s = nuevo("CONTENIDO", "G. CRUD en MongoDB");
-  s.addText("G. CÓMO SE IMPLEMENTARON LAS OPERACIONES CRUD: UN FLUJO DE NEGOCIO COMPLETO", { placeholder: "etiqueta" });
-  s.addText("Un arriendo en el mesón (2 de 2): crear, actualizar y borrar", { placeholder: "title" });
-  const ops = [
-    [ico.crear, "Create", "El arriendo entra al cliente con $push y su pago va dentro: en Oracle son 2 INSERT, aquí 1 escritura atómica.",
-      ["db.customer.updateOne(", "  { customerId: 1 },", "  { $push: { rentals: {", "      rentalId: 16050,", "      inventoryId: 167,", "      payment: { amount: 2.99 }", "  } } })"]],
-    [ico.editar, "Update", "Devuelve 2 días tarde: arrayFilters cambia solo ese arriendo. Multa 2 USD (tope 28,99), pago final 4,99.",
-      ["db.customer.updateOne(", "  { customerId: 1 },", "  { $set: {", "    'rentals.$[r].returnDate': dev,", "    'rentals.$[r].payment.amount': 4.99", "  } },", "  { arrayFilters:", "      [{ 'r.rentalId': 16050 }] })"]],
-    [ico.borrar, "Delete", "Un cliente con historial no se borra (deletedCount: 0), como con la FK y TRG_BLOQUEA_BORRADO_RENTAL. $pull anula el arriendo de prueba.",
-      ["db.customer.deleteOne({", "  customerId: 1,", "  rentals: { $size: 0 } })", "// deletedCount: 0", "db.customer.updateOne(", "  { customerId: 1 },", "  { $pull: { rentals:", "      { rentalId: 16050 } } })"]],
-  ];
-  ops.forEach(([img, t, d, cod], i) => {
-    const x = 0.6 + i * 4.1;
-    s.addShape(pres.shapes.OVAL, { x, y: 1.7, w: 0.6, h: 0.6, fill: { color: "E6F2EE" }, line: { color: "E6F2EE" } });
-    s.addImage({ data: img, x: x + 0.15, y: 1.85, w: 0.3, h: 0.3 });
-    texto(s, t, { x: x + 0.75, y: 1.78, w: 3.0, h: 0.45, fontSize: 20, bold: true, color: C.accent3 });
-    texto(s, d, { x, y: 2.45, w: 3.9, h: 1.2, fontSize: 13, color: C.text1 });
-    codigo(s, x, 4.0, 3.9, 2.25, "mongo", cod, 10.5);
-  });
-  texto(s, "Al final, MARY SMITH vuelve a sus 32 arriendos: la base queda como estaba y el flujo se puede repetir. El código completo y su salida real están en el script .txt y en el punto O.5 del informe.", { x: 0.6, y: 6.42, w: 12.1, h: 0.5, fontSize: 12.5, italic: true, color: C.accent5 });
-  s.addNotes("Después escribe. Create: el arriendo se agrega con $push y el pago va dentro del arriendo, una sola escritura atómica. Update: en la devolución, arrayFilters cambia solo ese arriendo y aplica la misma regla de multa con tope que en Oracle. Delete: el filtro impide borrar a un cliente con historial, que es la protección que en Oracle dan la FK y el trigger; al final $pull anula el arriendo de prueba y la base queda como estaba.");
+  // 13. G. CRUD 2 ----------------------------------------------------------------------
+  s = nueva("CONTENIDO", "G. CRUD en MongoDB");
+  s.addText("Arriendo en el mesón (2 de 2): crear, devolver y borrar", { placeholder: "title" });
+  punto(s, "G", "Cómo implementamos las operaciones CRUD: un flujo de negocio completo");
+  let f1 = consola(s, { x: 0.6, y: 1.3, w: 4.0, motor: "mongo", tamCodigo: 10, tamSalida: 9, etiqueta: "Create: el arriendo entra con su pago",
+    codigo: ["db.customer.updateOne(", "  { customerId: 1 },", "  { $push: { rentals: {", "      rentalId: 16050,", "      inventoryId: 167,", "      payment: { amount: 2.99 } } } })"],
+    salida: tramoMongo("create") });
+  consola(s, { x: 0.6, y: f1 + 0.3, w: 4.0, motor: "mongo", tamCodigo: 10, tamSalida: 8, etiqueta: "Delete: un cliente con historial no se borra",
+    codigo: ["db.customer.deleteOne({ customerId: 1,", "  rentals: { $size: 0 } })"], salida: tramoMongo("delete"), resaltar: [0] });
+  const fu = consola(s, { x: 4.9, y: 1.3, w: 3.85, motor: "mongo", tamCodigo: 10, tamSalida: 9, etiqueta: "Update: devuelve 2 días tarde",
+    codigo: ["db.customer.updateOne(", "  { customerId: 1 },", "  { $set: {", "    'rentals.$[r].returnDate':", "        fechaDevolucion,", "    'rentals.$[r].payment.amount':", "        montoFinal } },    // 4.99", "  { arrayFilters:", "      [{ 'r.rentalId': 16050 }] })"],
+    salida: tramoMongo("update").concat(tramoMongo("update_lectura")), resaltar: [7] });
+  equivale(s, 8.75, 3.0);
+  consola(s, { x: 9.25, y: 1.3, w: 3.45, motor: "oracle", tamCodigo: 9, tamSalida: 9, etiqueta: "Oracle: la misma multa con tope",
+    codigo: leer("q_multa2.sql"),
+    salida: sinVacias(leer("q_multa2.out")), resaltar: [2] });
+  texto(s, "En Oracle son dos INSERT; aquí, una sola escritura atómica. La multa es de 2 USD, lejos del tope de 28,99, y el pago final queda en 4,99. Al final, $pull anula el arriendo de prueba y MARY SMITH vuelve a sus 32 arriendos.", { x: 4.9, y: fu + 0.3, w: 7.8, h: 1.2, fontSize: 14, color: H.accent3 });
+  s.addNotes("Después escribe. Create: el arriendo entra al cliente con $push, con el pago adentro, en una sola escritura. Update: en la devolución, arrayFilters cambia solo ese arriendo y aplica la misma multa con tope que en Oracle; a la derecha, la función de Oracle da el mismo resultado, 2 dólares. Delete: el filtro impide borrar a un cliente con historial, que es lo que en Oracle cuidan la FK y el trigger. Al terminar, la base queda como estaba.");
 
-  // 14. H. Conclusiones ------------------------------------------------------
+  // 14. H. Conclusiones ---------------------------------------------------------------
   pres.addSection({ title: "H. Conclusiones" });
-  s = nuevo("CONTENIDO", "H. Conclusiones");
-  s.addText("H. CONCLUSIONES, ARGUMENTACIÓN Y RECOMENDACIONES", { placeholder: "etiqueta" });
-  s.addText("Lo que aprendimos, y lo que los datos de Sakila no cuadran", { placeholder: "title" });
-  const concl = [
-    ["La regla vive donde no se puede saltar", "Los triggers y las FK de Oracle cumplen la regla venga de donde venga la operación."],
-    ["Cada base hace lo que mejor hace", "Oracle para el dinero y los bloqueos; MongoDB para leer fichas completas y un catálogo que crece."],
-    ["Un modelo de documentos se diseña, no se copia", "El mapeo automático metió el modelo relacional dentro de documentos; lo rehicimos relación por relación."],
-    ["Una cifra vale más que una lista de objetos", "Cada objeto responde a un hallazgo medido y verificado: 33 cifras en Oracle, 147 en MongoDB."],
-  ];
-  concl.forEach(([t, d], i) => {
-    const y = 1.7 + i * 1.25;
-    texto(s, String(i + 1), { x: 0.6, y: y + 0.05, w: 0.5, h: 0.6, fontSize: 30, bold: true, color: C.accent1 });
-    texto(s, t, { x: 1.2, y, w: 5.6, h: 0.4, fontSize: 16, bold: true });
-    texto(s, d, { x: 1.2, y: y + 0.42, w: 5.6, h: 0.7, fontSize: 13, color: C.accent5 });
+  s = nueva("CONTENIDO", "H. Conclusiones");
+  s.addText("Lo que aprendimos y lo que los datos no cuadran", { placeholder: "title" });
+  punto(s, "H", "Conclusiones, argumentación y recomendaciones");
+  [["La regla vive donde nadie la puede saltar", "Los triggers y las FK de Oracle la cumplen venga de donde venga la operación."],
+   ["Cada base hace lo que mejor sabe", "Oracle para la plata y los bloqueos; MongoDB para leer fichas completas y un catálogo que crece."],
+   ["Los documentos se diseñan, no se copian", "El mapeo automático metió el modelo relacional dentro de documentos; lo rehicimos relación por relación."],
+   ["Cada objeto responde a una cifra", "33 cifras comprobadas en Oracle y 147 verificaciones en MongoDB."]].forEach(([t, d], i) => {
+    const y = 1.45 + i * 1.3;
+    texto(s, String(i + 1), { x: 0.6, y, w: 0.45, h: 0.5, fontSize: 26, fontFace: THEME.headFontFace, color: H.accent3 });
+    texto(s, t, { x: 1.15, y, w: 5.5, h: 0.4, fontSize: 17, fontFace: THEME.headFontFace });
+    texto(s, d, { x: 1.15, y: y + 0.42, w: 5.5, h: 0.75, fontSize: 13.5, color: H.accent3 });
   });
-  tarjeta(s, 7.2, 1.7, 5.5, 4.95, "Consistencia de los datos", C.text2);
-  s.addImage({ data: ico.mundo, x: 7.5, y: 1.95, w: 0.5, h: 0.5 });
-  texto(s, "2 tiendas, 108 países", { x: 8.15, y: 1.98, w: 4.3, h: 0.5, fontSize: 22, bold: true, color: C.background1 });
-  texto(s, "Los 599 clientes viven en 108 países y 597 ciudades. Solo 5 viven en Canadá o Australia, donde están las tiendas.", { x: 7.5, y: 2.7, w: 4.95, h: 1.0, fontSize: 14, color: "D5DEE3" });
-  texto(s, "Como videoclub de barrio no cuadra: nadie viaja desde Japón a devolver una película en 3 días. Como servicio de arriendo a distancia, sí.", { x: 7.5, y: 3.75, w: 4.95, h: 1.1, fontSize: 14, color: "D5DEE3" });
-  texto(s, "Antes de ajustar plazos y multas hay que confirmar cuál es el negocio real: si es a distancia, el plazo debería contar el envío, y eso explicaría parte del 45,8% de atrasos.", { x: 7.5, y: 4.95, w: 4.95, h: 1.5, fontSize: 14, bold: true, color: C.accent4 });
-  s.addNotes("Cuatro conclusiones. La regla tiene que vivir donde nadie la pueda saltar. Cada motor se usa donde rinde. Un modelo de documentos se diseña según cómo se leen los datos. Y cada objeto se justifica con una cifra verificada. Además, revisando los datos aparece algo que el modelo no muestra: dos tiendas físicas con clientes en 108 países. Como videoclub local no tiene sentido; como servicio a distancia sí, y eso cambia cómo deberían fijarse los plazos y las multas.");
+  s.addShape(pres.shapes.RECTANGLE, { x: 7.1, y: 1.4, w: 5.6, h: 5.3, fill: { color: H.dk1 }, line: { color: H.dk1 }, objectName: "Consistencia de los datos" });
+  texto(s, "2 tiendas, clientes en 108 países", { x: 7.45, y: 1.7, w: 5.0, h: 0.5, fontSize: 22, fontFace: THEME.headFontFace, color: H.lt1 });
+  texto(s, "Los 599 clientes viven en 108 países y 597 ciudades. Solo 5 viven en Canadá o Australia, donde están las tiendas.", { x: 7.45, y: 2.4, w: 4.95, h: 1.0, fontSize: 15, color: "D5DEE3" });
+  texto(s, "Para un videoclub de barrio no tiene sentido: nadie viaja desde Japón a devolver una película en 3 días. Para un servicio de arriendo a distancia, sí.", { x: 7.45, y: 3.5, w: 4.95, h: 1.2, fontSize: 15, color: "D5DEE3" });
+  texto(s, "Antes de mover plazos y multas hay que confirmar cuál es el negocio real. Si es a distancia, el plazo debería contar el envío, y eso explicaría parte del 45,8% de atrasos.", { x: 7.45, y: 4.85, w: 4.95, h: 1.5, fontSize: 15, color: H.lt1, bold: true });
+  s.addNotes("Nos quedamos con cuatro ideas. La regla tiene que estar donde nadie se la pueda saltar. Cada motor se usa donde rinde. Un modelo de documentos se piensa según cómo se leen los datos. Y cada objeto se justifica con una cifra. Además, mirando los datos con ojos de negocio, apareció algo raro: dos tiendas físicas con clientes en 108 países. Como videoclub de barrio no cuadra; como servicio a distancia sí, y eso cambiaría cómo fijar plazos y multas.");
 
-  // 15. H. Recomendaciones (cierre) ------------------------------------------
-  s = nuevo("CIERRE", "H. Conclusiones");
-  s.addText("H. RECOMENDACIONES DE MEJORA", { placeholder: "etiqueta" });
+  // 15. H. Recomendaciones --------------------------------------------------------------
+  s = nueva("CIERRE", "H. Conclusiones");
   s.addText("Lo que haríamos a continuación", { placeholder: "title" });
-  const recs = [
-    ["Programar el cierre del mes", "PR_PROCESO_MENSUAL con DBMS_SCHEDULER, y que el job haga el COMMIT."],
-    ["Trigger compuesto", "Para registrar arriendos de varias filas sin el error de tabla mutante ORA-04091."],
-    ["Auditoría de fila", "Guardar los valores anteriores y nuevos con :OLD y :NEW, no solo quién hizo la orden."],
-    ["Validadores $jsonSchema", "Que MongoDB rechace documentos con tipos o campos obligatorios incorrectos."],
-    ["Transacciones y sincronización", "El arriendo en una transacción de MongoDB y una carga periódica desde Oracle con sus verificaciones."],
-    ["Confirmar el negocio real", "Validar si Sakila es local o a distancia antes de cambiar plazos y multas."],
-  ];
-  recs.forEach(([t, d], i) => {
-    const x = 0.6 + (i % 3) * 4.1, y = 1.75 + Math.floor(i / 3) * 2.15;
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w: 3.9, h: 1.95, rectRadius: 0.08, fill: { color: "222E3A" }, line: { color: "33414D", width: 0.75 }, objectName: t });
-    texto(s, t, { x: x + 0.25, y: y + 0.22, w: 3.4, h: 0.45, fontSize: 17, bold: true, color: C.background1 });
-    texto(s, d, { x: x + 0.25, y: y + 0.75, w: 3.4, h: 1.1, fontSize: 13, color: "B8C4CB" });
+  punto(s, "H", "Conclusiones, argumentación y recomendaciones", true);
+  [["Programar el cierre del mes", "PR_PROCESO_MENSUAL con DBMS_SCHEDULER, y que el job haga el COMMIT.", "Oracle"],
+   ["Trigger compuesto", "Para arriendos de varias filas sin el error de tabla mutante ORA-04091.", "Oracle"],
+   ["Auditoría de fila", "Guardar los valores de antes y de después con :OLD y :NEW.", "Oracle"],
+   ["Validadores $jsonSchema", "Que MongoDB rechace documentos con tipos o campos obligatorios equivocados.", "MongoDB"],
+   ["Transacciones y sincronización", "El arriendo en una transacción y una carga periódica desde Oracle con sus verificaciones.", "MongoDB"],
+   ["Confirmar el negocio real", "Saber si Sakila es local o a distancia antes de cambiar plazos y multas.", "Negocio"]].forEach(([t, d, m], i) => {
+    const x = 0.6 + (i % 3) * 4.1, y = 1.55 + Math.floor(i / 3) * 2.2;
+    texto(s, m, { x, y, w: 3.8, h: 0.28, fontSize: 12, bold: true, color: m === "Oracle" ? H.accent6 : m === "MongoDB" ? "4FBF8F" : H.accent5 });
+    texto(s, t, { x, y: y + 0.32, w: 3.8, h: 0.45, fontSize: 18, fontFace: THEME.headFontFace, color: H.lt1 });
+    texto(s, d, { x, y: y + 0.82, w: 3.7, h: 1.0, fontSize: 14, color: "B8C4CB" });
   });
-  texto(s, "Gracias. ¿Preguntas?", { x: 0.6, y: 6.3, w: 8, h: 0.6, fontSize: 26, bold: true, color: C.accent4 });
-  s.addNotes("Cerramos con seis mejoras concretas: programar el cierre mensual, un trigger compuesto para arriendos masivos, auditoría de fila, validadores de esquema en MongoDB, transacciones y sincronización entre ambas bases, y confirmar con el negocio si Sakila es local o a distancia antes de tocar plazos y multas. Quedamos atentos a sus preguntas.");
+  texto(s, "Gracias. ¿Preguntas?", { x: 0.6, y: 6.15, w: 8, h: 0.6, fontSize: 26, fontFace: THEME.headFontFace, color: H.lt1 });
+  s.addNotes("Cerramos con seis mejoras concretas: programar el cierre del mes, un trigger compuesto para arriendos de varias filas, una auditoría de fila, validadores de esquema en MongoDB, transacciones y sincronización entre las dos bases, y confirmar con el negocio si Sakila es local o a distancia antes de tocar plazos y multas. Quedamos atentos a sus preguntas.");
 
   await pres.writeFile({ fileName: SALIDA });
-  await applyTheme(SALIDA, THEME);
+  await escribirTema(SALIDA, THEME);
   console.log("presentación lista:", SALIDA);
 }
 

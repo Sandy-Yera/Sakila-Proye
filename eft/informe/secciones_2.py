@@ -3,7 +3,7 @@ import re
 from lib import etiqueta, prosa, codigo, objeto, demo, entre, sin_sangria
 from secciones_1 import EP2, tablas, CAP
 
-EVID = "/home/user/Sakila-Proye/evidencias/"
+EVID = str(__import__("pathlib").Path(__file__).resolve().parents[2] / "evidencias") + "/"
 
 # Frases de la EP2 que hablaban de la fecha de corte antigua de la P1. En este
 # informe los bloques de análisis ya usan FN_FECHA_CORTE, así que las reescribimos.

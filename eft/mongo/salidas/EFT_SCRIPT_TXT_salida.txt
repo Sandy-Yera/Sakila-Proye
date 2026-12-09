@@ -1,6 +1,6 @@
 
 ========================================================================
-PASO 0. Recarga de store y location desde /tmp/claude-0/s/348288290228/scratchpad/mongo_run/Sakila DB - Mongo
+PASO 0. Recarga de store y location desde Sakila DB - Mongo
 ========================================================================
 OK      tiendas cargadas: 2
 OK      direcciones cargadas: 603
@@ -323,7 +323,7 @@ OK      documentos de prueba restantes: 0
 Fin de CATALINA_store_location.js
 
 ========================================================================
-PASO 0. Recarga de customer desde /tmp/claude-0/s/348288290228/scratchpad/mongo_run/Sakila DB - Mongo/sakila.customer.json
+PASO 0. Recarga de customer desde Sakila DB - Mongo/sakila.customer.json
 ========================================================================
 OK      clientes cargados: 599
 
@@ -651,7 +651,7 @@ OK      documentos de prueba restantes: 0
 Fin de GABRIEL_customer.js
 
 ========================================================================
-PASO 0. Recarga de film desde /tmp/claude-0/s/348288290228/scratchpad/mongo_run/Sakila DB - Mongo/sakila.film.json
+PASO 0. Recarga de film desde Sakila DB - Mongo/sakila.film.json
 ========================================================================
 OK      películas cargadas: 1000
 

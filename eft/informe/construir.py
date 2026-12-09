@@ -2,9 +2,11 @@
 el .docx con pandoc y la plantilla, agrega portada, índice y pie, y calcula los
 números de página del índice con una primera conversión a PDF.
 
-Uso: python3 construir.py
+Uso: EFT_FUENTES=<salida de fuentes_md.py> python3 construir.py
+(EFT_TRABAJO cambia la carpeta de trabajo y EFT_SOFFICE el conversor a PDF)
 Salida: entregables/EFT/003D-SAKILA-EFT-G01-INFORME.docx
 """
+import os
 import re
 import shutil
 import subprocess
@@ -20,9 +22,11 @@ import secciones_3 as s3  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[2]
 SALIDA = RAIZ / "entregables/EFT/003D-SAKILA-EFT-G01-INFORME.docx"
-TRABAJO = Path("/tmp/claude-0/s/348288290228/scratchpad/inf")
+TRABAJO = Path(os.environ.get("EFT_TRABAJO", Path(tempfile.gettempdir()) / "eft_informe"))
 REFERENCIA = TRABAJO / "referencia.docx"
-SOFFICE = "/root/.claude/skills/synced/a9d280d0-0586-4e25-abb4-d3db5d9aa919_80d45461-5a53-4f88-87e9-df3c143dece5/docx/scripts/office/soffice.py"
+# LibreOffice pasa el borrador a PDF para contar las páginas del índice.
+# EFT_SOFFICE puede apuntar a un envoltorio en Python si soffice no corre directo.
+SOFFICE = [sys.executable, os.environ["EFT_SOFFICE"]] if os.environ.get("EFT_SOFFICE") else ["soffice"]
 
 AUTORES = "Gabriel Sandoval, Simón Inostroza, Catalina Lobos"
 CAPTION = re.compile(r"^\*(Figura|Tabla) ([0-9]+|[A-Z]\.[0-9]+|#)\. ")
@@ -428,7 +432,7 @@ def main():
 
     borrador = TRABAJO / "borrador.docx"
     generar(md_texto, entradas, {k: 0 for k in range(len(entradas))}, borrador)
-    subprocess.run([sys.executable, SOFFICE, "--headless", "--convert-to", "pdf", "--outdir", str(TRABAJO), str(borrador)],
+    subprocess.run(SOFFICE + ["--headless", "--convert-to", "pdf", "--outdir", str(TRABAJO), str(borrador)],
                    check=True, capture_output=True)
     paginas, total = paginas_desde_pdf(TRABAJO / "borrador.pdf", entradas)
     faltan = [entradas[k][1] for k in range(len(entradas)) if k not in paginas]

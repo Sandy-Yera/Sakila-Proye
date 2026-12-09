@@ -21,7 +21,7 @@ Cómo se armó cada archivo, en `eft/`:
 - `mongo/`: `FLUJO_MESON.js` y `armar_txt.py`, que lo agrega al script de la EP3. `salidas/` guarda la importación con `mongoimport` y la ejecución sobre MongoDB 9.0.8: 147 verificaciones OK.
 - `capturas/`: `render.js` convierte esas salidas reales en imágenes para el informe y la presentación.
 - `informe/`: arma el informe con pandoc a partir de los informes P1, EP2 y EP3, numera figuras y tablas y calcula el índice.
-- `presentacion/`: `construir_ppt.js` genera la presentación con pptxgenjs.
+- `presentacion/`: `construir_ppt.js` genera la presentación con pptxgenjs. Cada consola muestra el código y su salida real, guardada en `salidas/`: las consultas `q_*.sql` se ejecutan en Oracle y `generar_salidas.sh` corre `salidas_mongo.js` en MongoDB.
 
 El resto de este README describe la EP2.
 

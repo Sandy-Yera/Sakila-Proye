@@ -1,0 +1,50 @@
+@@ puede_1
+{
+  customerId: 1,
+  nombre: 'MARY SMITH',
+  activo: true,
+  enCasa: 0,
+  vencidas: 0,
+  respuesta: 'SI'
+}
+@@ puede_554
+{
+  customerId: 554,
+  nombre: 'DWAYNE OLVERA',
+  activo: true,
+  enCasa: 1,
+  vencidas: 1,
+  peorAtraso: 171,
+  copiaVencida: 'ACADEMY DINOSAUR',
+  respuesta: 'ATRASO'
+}
+@@ create
+UpdateResult {
+  acknowledged: true,
+  insertedId: null,
+  matchedCount: 1,
+  modifiedCount: 1,
+  upsertedCount: 0
+}
+@@ update
+UpdateResult {
+  acknowledged: true,
+  insertedId: null,
+  matchedCount: 1,
+  modifiedCount: 1,
+  upsertedCount: 0
+}
+@@ update_lectura
+{ rentalId: 16050, pago: 4.99 }
+@@ delete
+DeleteResult { acknowledged: true, deletedCount: 0 }
+@@ pull
+UpdateResult {
+  acknowledged: true,
+  insertedId: null,
+  matchedCount: 1,
+  modifiedCount: 1,
+  upsertedCount: 0
+}
+@@ fin
+{ customerId: 1, arriendos: 32 }

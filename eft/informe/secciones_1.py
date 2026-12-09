@@ -1,14 +1,17 @@
 """Portada, índice y puntos A a F del informe."""
+import os
 import re
+from pathlib import Path
 from lib import Md, sub, etiqueta, prosa, codigo, objeto, entre, sin_sangria, P1, limpiar
 
-MD = "/tmp/claude-0/s/348288290228/scratchpad/md/"
+# Carpeta con P1.md, EP2.md y EP3.md que deja fuentes_md.py (EFT_FUENTES)
+MD = os.environ.get("EFT_FUENTES", str(Path(__file__).parent / "fuentes")).rstrip("/") + "/"
 EP2 = Md(__import__("pathlib").Path(MD + "EP2.md"), "EP2")
 EP3 = Md(__import__("pathlib").Path(MD + "EP3.md"), "EP3")
 IMG_P1 = MD + "media_P1/media/"
 IMG_EP2 = MD + "media_EP2/media/"
 IMG_EP3 = MD + "media_EP3/media/"
-CAP = "/home/user/Sakila-Proye/eft/capturas/img/"
+CAP = str(Path(__file__).resolve().parents[1] / "capturas" / "img") + "/"
 
 
 def tablas(texto: str):

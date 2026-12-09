@@ -1,0 +1,15 @@
+{
+  title: 'ACADEMY DINOSAUR',
+  actors: [
+    { firstName: 'ROCK', lastName: 'DUKAKIS' },
+    { firstName: 'MARY', lastName: 'KEITEL' },
+    { firstName: 'WARREN', lastName: 'NOLTE' },
+    { firstName: 'OPRAH', lastName: 'KILMER' },
+    { firstName: 'PENELOPE', lastName: 'GUINESS' },
+    { firstName: 'JOHNNY', lastName: 'CAGE' },
+    { firstName: 'CHRISTIAN', lastName: 'GABLE' },
+    { firstName: 'LUCILLE', lastName: 'TRACY' },
+    { firstName: 'MENA', lastName: 'TEMPLE' },
+    { firstName: 'SANDRA', lastName: 'PECK' }
+  ]
+}
