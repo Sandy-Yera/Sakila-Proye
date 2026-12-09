@@ -1,0 +1,27 @@
+[
+ {
+  "archivo": "PPT_BANDAS.png",
+  "titulo": "Oracle · bloque 3 · clasificación con VARRAY",
+  "texto": "Vencida: copia 6 ACADEMY DINOSAUR, 171 días de atraso, banda PERDIDA\nALERTA: la multa (171 USD) ya es 8.1 veces el costo de la copia (20.99 USD)\n\nBANDA          COPIAS    CAPITAL      MULTA  ACCIÓN SUGERIDA\nVIGENTE           182   3,531.18       0.00  Sin acción, plazo no vencido\nRECUPERABLE         0       0.00       0.00  Recordatorio y cobro de multa\nDUDOSA              0       0.00       0.00  Contacto directo, último aviso\nPERDIDA             1      20.99     171.00  Facturar reposición al cliente\nINCOBRABLE          0       0.00       0.00  Castigar activo y bloquear cliente"
+ },
+ {
+  "archivo": "PPT_RESPONSABILIDAD.png",
+  "titulo": "Oracle · bloque 2 · ambas tiendas",
+  "texto": "=== AMBAS TIENDAS ===\nArriendos                : 16044\nDevueltos en plazo       : 8592\nDevueltos tarde          : 7269 (45.8% de los devueltos)\nSin devolver al corte    : 183\n  devueltos el mismo día : 105\n  más del doble del plazo: 1481"
+ },
+ {
+  "archivo": "PPT_PUEDE_ARRENDAR.png",
+  "titulo": "MongoDB · paso 2 · ¿puede arrendar?",
+  "texto": "{\n  customerId: 1,\n  nombre: 'MARY SMITH',\n  activo: true,\n  enCasa: 0,\n  vencidas: 0,\n  respuesta: 'SI'\n}\nContraste: el mismo chequeo para el cliente 554\n{\n  customerId: 554,\n  nombre: 'DWAYNE OLVERA',\n  activo: true,\n  enCasa: 1,\n  vencidas: 1,\n  peorAtraso: 171,\n  copiaVencida: 'ACADEMY DINOSAUR',\n  respuesta: 'ATRASO'\n}"
+ },
+ {
+  "archivo": "PPT_DEVOLUCION.png",
+  "titulo": "MongoDB · paso 6 · devolución con multa con tope",
+  "texto": "Plazo: 3 días | atraso: 2 días | multa: 2 USD (tope 28.99) | pago final: 4.99 USD\n{\n  rentalId: 16050,\n  returnDate: ISODate('2006-02-19T16:16:03.000Z'),\n  pago: 4.99\n}"
+ },
+ {
+  "archivo": "PPT_DELETE.png",
+  "titulo": "MongoDB · paso 7 · borrado protegido y anulación",
+  "texto": "{\n  acknowledged: true,\n  deletedCount: 0\n}\n{\n  acknowledged: true,\n  insertedId: null,\n  matchedCount: 1,\n  modifiedCount: 1,\n  upsertedCount: 0\n}"
+ }
+]

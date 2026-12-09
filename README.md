@@ -1,6 +1,29 @@
 # Sakila-Proye
 
-Evaluación Parcial 2 de BDY1103 Taller de Base de Datos, sección 003D, grupo G01: Gabriel Sandoval, Simón Inostroza y Catalina Lobos.
+Proyecto semestral de BDY1103 Taller de Base de Datos, sección 003D, grupo G01: Gabriel Sandoval, Simón Inostroza y Catalina Lobos.
+
+## Evaluación Final Transversal (EFT)
+
+Los cuatro archivos que se suben al AVA están en `entregables/EFT/`:
+
+| Archivo | Contenido |
+|---|---|
+| `003D-SAKILA-EFT-G01-INFORME.docx` | Informe consolidado, puntos A a P de la pauta |
+| `003D-SAKILA-EFT-G01-PRESENTACION.pptx` | Presentación de la defensa, en el orden A a H, con notas del orador |
+| `003D-SAKILA-EFT-G01-SCRIPT.sql` | Todo el código Oracle: bloques de la P1 corregidos y objetos de la EP2 |
+| `003D-SAKILA-EFT-G01-SCRIPT.txt` | Todo el código MongoDB: script de la EP3 y flujo de mesón con las 4 operaciones CRUD |
+
+`eft/defensa/GUIA_DEFENSA.docx` tiene las preguntas probables de la defensa con respuestas cortas. No se entrega.
+
+Cómo se armó cada archivo, en `eft/`:
+
+- `oracle/`: bloques anónimos de la P1 con `FN_FECHA_CORTE` y días de calendario, y `armar_script.py`, que los une al script de la EP2. `salidas/` guarda la ejecución real sobre Oracle 21c XE: 22 objetos VALID, `USER_ERRORS` vacío y las 33 cifras H1 a H10 en OK.
+- `mongo/`: `FLUJO_MESON.js` y `armar_txt.py`, que lo agrega al script de la EP3. `salidas/` guarda la importación con `mongoimport` y la ejecución sobre MongoDB 9.0.8: 147 verificaciones OK.
+- `capturas/`: `render.js` convierte esas salidas reales en imágenes para el informe y la presentación.
+- `informe/`: arma el informe con pandoc a partir de los informes P1, EP2 y EP3, numera figuras y tablas y calcula el índice.
+- `presentacion/`: `construir_ppt.js` genera la presentación con pptxgenjs.
+
+El resto de este README describe la EP2.
 
 La EP2 convierte los hallazgos de la P1 en 2 packages, 8 procedimientos y funciones sueltos (más 9 miembros públicos dentro de los packages) y 6 triggers que viven dentro de la base Sakila, sin tocar su estructura original.
 

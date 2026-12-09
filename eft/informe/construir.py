@@ -263,6 +263,17 @@ def postprocesar(docx: Path, entradas, paginas):
     doc = re.sub(r"<w:p>(?:(?!<w:p>).)*?</w:p>", ajustar_p, doc, flags=re.S)
     doc = re.sub(r"<w:tbl>.*?</w:tbl>", anchos_tabla, doc, flags=re.S)
 
+    # Pandoc escribe w:jc después de w:tblLook; el esquema lo pide justo después de w:tblW
+    def ordenar_tblpr(m):
+        pr = m.group(0)
+        jc = re.search(r"<w:jc [^>]*/>", pr)
+        if not jc:
+            return pr
+        pr = pr.replace(jc.group(0), "", 1)
+        return re.sub(r"(<w:tblW [^>]*/>)", lambda t: t.group(1) + jc.group(0), pr, count=1)
+
+    doc = re.sub(r"<w:tblPr>.*?</w:tblPr>", ordenar_tblpr, doc, flags=re.S)
+
     sect = ('<w:sectPr><w:headerReference w:type="default" r:id="rId9"/><w:footerReference w:type="default" r:id="rId10"/>'
             '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
             'w:header="708" w:footer="708" w:gutter="0"/><w:pgNumType w:start="1"/><w:titlePg/><w:cols w:space="720"/></w:sectPr>')
@@ -276,8 +287,16 @@ def postprocesar(docx: Path, entradas, paginas):
 
     ajustes = (tmp / "word/settings.xml").read_text(encoding="utf-8")
     if "updateFields" not in ajustes:
-        ajustes = re.sub(r"(<w:settings[^>]*>)", r'\1<w:updateFields w:val="true"/>', ajustes, count=1)
+        # Va antes de footnotePr en el orden del esquema; así Word actualiza el índice al abrir
+        ajustes = ajustes.replace("<w:footnotePr", '<w:updateFields w:val="true"/><w:footnotePr', 1)
     (tmp / "word/settings.xml").write_text(ajustes, encoding="utf-8")
+
+    # Pandoc declara cada imagen con un Override; agregamos también el Default por extensión
+    tipos = (tmp / "[Content_Types].xml").read_text(encoding="utf-8")
+    for ext, mime in (("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg")):
+        if f'Extension="{ext}"' not in tipos:
+            tipos = tipos.replace("<Default ", f'<Default Extension="{ext}" ContentType="{mime}"/><Default ', 1)
+    (tmp / "[Content_Types].xml").write_text(tipos, encoding="utf-8")
 
     docx.unlink()
     with zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as z:
