@@ -88,6 +88,8 @@ Esta guía es para estudiar, no se entrega. La nota de la presentación es indiv
 
 **¿Cómo se reutilizan en otras aplicaciones?** Las funciones se llaman dentro de un SELECT desde cualquier aplicación (SELECT FN_PUEDE_ARRENDAR(:id) FROM DUAL); los procedimientos con CALL o en un bloque; los procesos mensuales con DBMS_SCHEDULER. Los triggers protegen a todas las aplicaciones a la vez.
 
+**¿Por qué dicen 22 objetos si la tabla suma 20?** Son 20 nombres: 6 funciones, 2 procedimientos, 2 packages, 6 triggers, 2 tablas y 2 secuencias. Cada package tiene especificación y cuerpo, y USER_OBJECTS los cuenta por separado, así que quedan 22.
+
 **¿Cómo verificaron que todo funciona?** Instalamos el script completo sobre un esquema recién creado: 22 objetos VALID, USER_ERRORS vacío, 33 cifras OK. Cada objeto tiene una prueba que termina en ROLLBACK.
 
 ## E. Relacional y no relacional
@@ -148,6 +150,9 @@ def limpiar_metadatos(docx: Path):
     core = re.sub(r"<dc:creator>.*?</dc:creator>|<dc:creator/>", f"<dc:creator>{autores}</dc:creator>", core)
     core = re.sub(r"<cp:keywords>.*?</cp:keywords>|<cp:keywords/>", "", core)
     partes["docProps/core.xml"] = core.encode("utf-8")
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "informe"))
+    from orden_ooxml import arreglar_docx
+    partes = arreglar_docx(partes)
     with zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as z:
         for n, d in partes.items():
             z.writestr(n, d)

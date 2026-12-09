@@ -394,7 +394,7 @@ La segunda etapa convierte los hallazgos en 22 objetos que viven dentro de la ba
 |---|---|---|---|
 | Funciones | 6 sueltas, 2 públicas en packages y 3 privadas | Calculan: fecha de corte, porcentaje a tiempo, si un cliente puede arrendar, multa con tope, rentabilidad de una copia, capital en riesgo, medalla y límite de copias | Devuelven un valor y se pueden usar dentro de un SELECT, de otros programas y de los triggers |
 | Procedimientos | 2 sueltos, 7 públicos en packages y 3 privados | Procesan en masa y escriben: la medalla de los 599 clientes con un MERGE, los reportes, la simulación del plazo y los procesos del mes | Modifican datos o imprimen reportes, así que no tiene sentido usarlos en un SELECT |
-| Packages | 2 | Agrupan cada área del negocio con una parte pública y otra privada | Esconden los umbrales y las bandas, y el body se puede cambiar sin invalidar a quien los usa |
+| Packages | 2, con especificación y cuerpo (4 objetos en USER_OBJECTS) | Agrupan cada área del negocio con una parte pública y otra privada | Esconden los umbrales y las bandas, y el body se puede cambiar sin invalidar a quien los usa |
 | Triggers | 6 (3 de fila y 3 de sentencia) | Aplican las reglas solos en el momento del pago, del arriendo, de la devolución o del borrado | La regla se cumple venga de donde venga la operación |
 | Tablas y secuencias | 2 y 2 | Guardan la medalla de cada cliente y la auditoría, y numeran la auditoría y los pagos nuevos | Sin tocar las tablas de Sakila |
 

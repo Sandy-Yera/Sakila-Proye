@@ -1,4 +1,4 @@
-003D-SAKILA-EFT-G01, script Oracle consolidado del grupo G01
+003D-SAKILA-EFT-G01: código Oracle del grupo G01
 Borramos los objetos del proyecto si ya existen
 
 PL/SQL procedure successfully completed.

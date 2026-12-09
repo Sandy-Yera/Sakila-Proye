@@ -210,17 +210,17 @@ async function main() {
   texto(s, "Un videoclub con dos tiendas, en Lethbridge (Canadá) y Woodridge (Australia). Entre mayo de 2005 y febrero de 2006 hizo 16.044 arriendos a 599 clientes, con 4.581 copias de 1.000 películas. Cobra 1 USD por día de atraso, sin tope.", { x: 0.6, y: 1.55, w: 5.0, h: 1.8, fontSize: 17 });
   texto(s, "La base guarda cada arriendo, pago y copia, pero no aplica ninguna regla. Además, 490 clientes arrendaron con otra copia vencida en casa, 5 pagos no dicen a qué arriendo corresponden y ninguna tabla guarda quién cambió los datos.", { x: 0.6, y: 3.6, w: 5.0, h: 2.2, fontSize: 15, color: H.accent3 });
   [["30%", "del ingreso son multas: 20.192 de 67.417 USD"], ["45,8%", "de las devoluciones llega tarde"],
-   ["35.009", "dólares en 3.331 copias que todavía no se pagan solas"], ["8 veces", "lo que vale la copia: eso suma ya la multa sin tope de la más atrasada"]].forEach(([g, e], i) => {
+   ["35.009", "dólares les faltan a 3.331 copias para pagar lo que costaron"], ["8 veces", "lo que vale la copia: eso suma ya la multa sin tope de la más atrasada"]].forEach(([g, e], i) => {
     cifra(s, 6.4 + (i % 2) * 3.25, 1.6 + Math.floor(i / 2) * 2.3, 3.0, g, e, H.dk1, 42);
   });
-  s.addNotes("Sakila guarda todo, pero no controla nada. En plata se ve así: el 30% de lo que entra son multas, así que tocar la multa es tocar un tercio de la caja. Casi la mitad de las devoluciones llega tarde. Hay 35 mil dólares en copias que todavía no se pagan solas. Y la copia más atrasada debe 171 dólares por una película de 20,99: sin tope, al cliente le conviene quedársela.");
+  s.addNotes("Sakila guarda todo, pero no controla nada. En plata se ve así: el 30% de lo que entra son multas, así que tocar la multa es tocar casi un tercio de la caja. Casi la mitad de las devoluciones llega tarde. A 3.331 copias todavía les faltan 35 mil dólares para pagar lo que costaron. Y la copia más atrasada debe 171 dólares por una película de 20,99: sin tope, al cliente le conviene quedársela.");
 
   // 3. B. Objetivos ------------------------------------------------------------
   s = nueva("CONTENIDO", "A y B. Contexto y objetivos");
   s.addText("Tres etapas y un resultado medible por cada objetivo", { placeholder: "title" });
   punto(s, "B", "Cómo la solución cumple los objetivos del negocio");
   const etapas = [["1. Análisis", "Oracle", "Bloques anónimos con RECORD, VARRAY, cursores y excepciones miden los problemas H1 a H10."],
-    ["2. Control", "Oracle", "22 objetos: funciones, procedimientos, 2 packages y 6 triggers, sin tocar las tablas de Sakila."],
+    ["2. Control", "Oracle", "22 objetos: 6 funciones, 2 procedimientos, 2 packages con su cuerpo, 6 triggers, 2 tablas y 2 secuencias. Las tablas de Sakila no cambian."],
     ["3. Migración", "MongoDB", "7 colecciones corregidas desde el mapeo automático y comparadas con Oracle, más el CRUD."]];
   etapas.forEach(([t, m, d], i) => {
     const x = 0.6 + i * 4.1;
@@ -254,11 +254,11 @@ async function main() {
   texto(s, [
     { text: "Con un solo FETCH llegan los 8 datos de la copia.", options: { bullet: true, breakLine: true } },
     { text: "El VARRAY(5) es la política de cobranza: cambiar un umbral es cambiar un número.", options: { bullet: true, breakLine: true } },
-    { text: "3 arreglos en vez de 15 variables sueltas.", options: { bullet: true } },
+    { text: "3 arreglos (copias, capital y multa) en vez de 15 variables sueltas.", options: { bullet: true } },
   ], { x: 0.6, y: fin + 0.3, w: 5.3, h: 2.0, fontSize: 15, paraSpaceAfter: 8 });
   const varray = ["TYPE T_UMBRAL IS VARRAY(5) OF NUMBER;", "V_UMBRAL T_UMBRAL := T_UMBRAL(0, 30, 90, 180, 999999);", "",
     "FOR I IN 1 .. V_UMBRAL.COUNT LOOP", "    IF V_FUGA.DIAS_ATRASO <= V_UMBRAL(I) THEN", "        V_CONTEO(I)  := V_CONTEO(I)  + 1;",
-    "        V_CAPITAL(I) := V_CAPITAL(I) + V_FUGA.REPLACEMENT_COST;", "        EXIT;", "    END IF;", "END LOOP;"];
+    "        V_CAPITAL(I) := V_CAPITAL(I) + V_FUGA.REPLACEMENT_COST;", "        V_MULTA(I)   := V_MULTA(I)   + V_MULTA_COPIA;", "        EXIT;", "    END IF;", "END LOOP;"];
   const bandas = leer("../../oracle/salidas/EFT_SCRIPT_salida.txt");
   const ib = bandas.findIndex((l) => l.startsWith("BANDA          COPIAS"));
   const alerta = bandas.filter((l) => l.includes("ALERTA: la multa")).map((l) => l.trim());
@@ -331,10 +331,10 @@ async function main() {
   punto(s, "D", "Cómo se integran funciones, procedimientos, packages y triggers");
   const paquetes = [["PKG_RESPONSABILIDAD_CLIENTE", "Cómo se comporta cada cliente",
       "FN_MEDALLA, FN_LIMITE_ARRIENDOS, PR_REPORTE_TIENDA, PR_PROCESO_MENSUAL",
-      "Umbrales ORO y PLATA, límites por medalla, FN_TASA_ESPERADA, FN_INDICE_AJUSTADO"],
+      "Umbrales ORO y PLATA, límites por medalla, FN_TASA_ESPERADA, FN_INDICE_AJUSTADO, PR_IMPRIMIR"],
     ["PKG_COBRANZA_INVENTARIO", "Lo que mira la gerencia financiera",
       "PR_REPORTE_FUGA, PR_REPORTE_FUGA_TIENDA, PR_REPORTE_RENTABILIDAD, PR_SIMULA_PLAZO, PR_PROCESO_MENSUAL",
-      "VARRAY de bandas y umbrales, FN_CLASIFICA_BANDA, PR_IMPRIMIR"]];
+      "VARRAY de bandas y umbrales, FN_CLASIFICA_BANDA, PR_VALIDA_TIENDA, PR_IMPRIMIR"]];
   let yp = 1.4;
   paquetes.forEach(([n, rol, pub, priv]) => {
     const y = yp;
@@ -359,16 +359,16 @@ async function main() {
   punto(s, "D", "Cómo se integran funciones, procedimientos, packages y triggers");
   const estado = sinVacias(leer("q_estado.out"));
   consola(s, { x: 0.6, y: 1.35, w: 5.9, motor: "oracle", tamCodigo: 10.5, tamSalida: 10.5, etiqueta: "Después de instalar el script completo sobre un esquema limpio",
-    codigo: ["SELECT STATUS, COUNT(*) AS OBJETOS", "FROM   USER_OBJECTS", "WHERE  OBJECT_NAME IN ( /* los 20 objetos del proyecto */ )", "GROUP  BY STATUS;", "", "SELECT COUNT(*) AS ERRORES FROM USER_ERRORS;"],
+    codigo: ["SELECT STATUS, COUNT(*) AS OBJETOS", "FROM   USER_OBJECTS", "WHERE  OBJECT_NAME IN ( /* los 20 nombres del proyecto */ )", "GROUP  BY STATUS;", "", "SELECT COUNT(*) AS ERRORES FROM USER_ERRORS;"],
     salida: estado, resaltar: [2, 7] });
   const todos = sinVacias(leer("q_puede_todos.out"));
   consola(s, { x: 6.8, y: 1.35, w: 5.9, motor: "oracle", tamCodigo: 10.5, tamSalida: 10.5, etiqueta: "Una aplicación del mesón usaría la función dentro de un SELECT",
     codigo: ["SELECT FN_PUEDE_ARRENDAR(CUSTOMER_ID) AS RESPUESTA,", "       COUNT(*) AS CLIENTES", "FROM   CUSTOMER", "GROUP  BY FN_PUEDE_ARRENDAR(CUSTOMER_ID)", "ORDER  BY CLIENTES DESC;"],
     salida: todos });
-  cifra(s, 0.6, 5.55, 3.0, "33 de 33", "cifras H1 a H10 dan OK", H.dk1, 32);
+  cifra(s, 0.6, 5.55, 3.0, "33 de 33", "cifras del informe dan OK", H.dk1, 32);
   cifra(s, 3.75, 5.55, 3.0, "31 s", "para instalar los 22 objetos", H.dk1, 32);
   texto(s, "Ningún objeto hace COMMIT, así que se suman a la transacción de quien los llame. El proceso mensual se puede programar con DBMS_SCHEDULER.", { x: 6.8, y: 5.6, w: 5.9, h: 1.0, fontSize: 14, color: H.accent3 });
-  s.addNotes("Probamos todo sobre un esquema recién instalado: el script deja los 22 objetos válidos en 31 segundos, sin errores de compilación, y las 33 cifras del informe dan OK. A la derecha se ve cómo se reutiliza: la misma función que usa el trigger responde dentro de un SELECT, y eso es lo que llamaría una aplicación del mesón.");
+  s.addNotes("Probamos todo sobre un esquema recién instalado: el script deja los 22 objetos válidos en 31 segundos, sin errores de compilación, y las 33 cifras del informe dan OK. Son 22 y no 20 porque cada package tiene especificación y cuerpo. A la derecha se ve cómo se reutiliza: la misma función que usa el trigger responde dentro de un SELECT, y eso es lo que llamaría una aplicación del mesón.");
 
   // 9. E. Película-actor ----------------------------------------------------------
   pres.addSection({ title: "E y F. Modelo no relacional" });
