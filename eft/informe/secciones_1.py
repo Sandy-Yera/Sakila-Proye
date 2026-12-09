@@ -26,56 +26,57 @@ def punto_a():
 
 ## A.1 Sakila, un videoclub que registra todo pero no controla nada
 
-Sakila es una cadena de arriendo de películas con dos tiendas: Lethbridge, en Canadá, y Woodridge, en Australia. Entre el 24/05/2005 y el 14/02/2006 registró **16.044 arriendos y 16.049 pagos** de **599 clientes**, sobre un catálogo de **1.000 películas** y **4.581 copias físicas**. Cada película define su plazo de arriendo (de 3 a 7 días), su tarifa y su costo de reposición, y si el cliente devuelve tarde Sakila le cobra 1 USD por cada día de calendario de atraso.
+Sakila arrienda películas en dos tiendas: Lethbridge, en Canadá, y Woodridge, en Australia. Entre el 24/05/2005 y el 14/02/2006 registró **16.044 arriendos y 16.049 pagos** de **599 clientes**, con un catálogo de **1.000 películas** y **4.581 copias físicas**. Cada película tiene su plazo de arriendo (de 3 a 7 días), su tarifa y su costo de reposición. Si el cliente devuelve tarde, paga 1 USD por cada día de calendario de atraso.
 
-La base de datos guarda cada arriendo, cada pago y cada copia, pero no aplica ninguna regla del negocio. Acepta pagos que no dicen a qué arriendo corresponden, deja arrendar a clientes inactivos o con copias vencidas en casa, cobra multas sin tope que pueden valer más que la propia película y no deja registro de quién cambia los datos. Cuatro cifras muestran lo que eso le cuesta al negocio:
+La base guarda cada arriendo, cada pago y cada copia, pero no aplica ninguna regla del negocio. Acepta pagos que no dicen a qué arriendo corresponden, deja arrendar a clientes inactivos o con copias vencidas en casa, cobra multas sin límite que pueden terminar valiendo más que la película y no registra quién cambia los datos. Puesto en plata, el problema se ve así:
 
--   **El 30% del ingreso son multas:** 20.192 de los 67.417 USD (H4). La multa no es solo un castigo: es una palanca de ingreso que hay que administrar.
--   **El 45,8% de las devoluciones llega tarde** (H3), y 490 clientes hicieron 1.709 arriendos teniendo otra copia vencida en casa (H5). Nada les impidió llevarse otra.
--   **3.331 de las 4.581 copias todavía no recuperan su costo de reposición**, con una brecha de 35.009 USD (H7). Es capital inmovilizado que ningún reporte muestra.
--   **5 pagos no tienen arriendo asociado** (H1) y la única copia vencida acumula 171 días de atraso: sin tope, su multa (171 USD) vale 8 veces la copia (20,99 USD) (H9).
+-   El 30% del ingreso viene de multas: 20.192 de los 67.417 USD (H4). Cualquier cambio en la multa toca un tercio de la caja.
+-   El 45,8% de las devoluciones llega tarde (H3), y 490 clientes hicieron 1.709 arriendos teniendo otra copia vencida en casa (H5). Nada les impidió llevarse otra.
+-   3.331 de las 4.581 copias todavía no recuperan lo que costaron, una brecha de 35.009 USD (H7) que no aparece en ningún reporte.
+-   5 pagos no tienen arriendo (H1), y la única copia vencida lleva 171 días de atraso: sin tope, su multa (171 USD) vale 8 veces la copia (20,99 USD) (H9).
 
-## A.2 Objetivo del proyecto y cómo evolucionó
+## A.2 Objetivo del proyecto y cómo fue avanzando
 
-El objetivo del proyecto semestral es construir una solución integral que convierta esos datos en control y en información para decidir. Lo desarrollamos en tres etapas sobre la misma empresa:
+Queríamos convertir esos datos en control y en información para decidir. Lo hicimos en tres etapas sobre la misma empresa:
 
 | **Etapa** | **Qué hicimos** | **Tecnología** |
 |---|---|---|
-| 1. Análisis | Recorrimos los datos con bloques anónimos que usan RECORD, VARRAY, cursores con y sin parámetros y excepciones, y encontramos los problemas que se cuantifican como H1 a H10. | Oracle 21c XE, PL/SQL |
-| 2. Control | Convertimos cada hallazgo en un objeto que vive dentro de la base: 8 funciones y procedimientos, 2 packages con 9 miembros públicos y 6 triggers, más 2 tablas y 2 secuencias. Sin modificar la estructura original de Sakila. | Oracle 21c XE, PL/SQL |
-| 3. Migración | Sakila lleva su información a una base de documentos para leer cada entidad completa sin JOIN y para que el catálogo crezca sin cambiar el esquema. Partimos del mapeo automático que entregó el curso, lo corregimos, lo verificamos contra Oracle y lo manipulamos con operaciones CRUD. | MongoDB 9.0.8, mongosh |
+| 1. Análisis | Recorrimos los datos con bloques anónimos que usan RECORD, VARRAY, cursores con y sin parámetros y excepciones. De ahí salieron los hallazgos H1 a H10. | Oracle 21c XE, PL/SQL |
+| 2. Control | Cada hallazgo pasó a ser un objeto dentro de la base: 8 funciones y procedimientos, 2 packages con 9 miembros públicos y 6 triggers, más 2 tablas y 2 secuencias. No modificamos ninguna tabla de Sakila. | Oracle 21c XE, PL/SQL |
+| 3. Migración | Llevamos el negocio a una base de documentos, para leer cada cliente o película completo sin JOIN y para que el catálogo pueda crecer sin cambiar el esquema. Partimos del mapeo automático que entregó el curso, lo corregimos, lo comparamos con Oracle y lo trabajamos con operaciones CRUD. | MongoDB 9.0.8, mongosh |
 
-Oracle sigue siendo la **fuente de verdad** de las transacciones y de las reglas (multas, bloqueos, auditoría), y MongoDB guarda el mismo negocio con un modelo de documentos pensado para las lecturas del mesón y del catálogo. Cada cifra de MongoDB se verificó contra Oracle.
+Oracle sigue siendo la **fuente de verdad** para las transacciones y las reglas (multas, bloqueos, auditoría). MongoDB guarda el mismo negocio con un modelo pensado para lo que se consulta en el mesón y en el catálogo, y cada una de sus cifras la comparamos con Oracle.
 
-## A.3 Objetivos de negocio y cómo los cumple la solución
+## A.3 Objetivos del negocio y cómo los cumple la solución
 
-| **Objetivo de negocio** | **Cómo lo cumple la solución** | **Objetos** |
+| **Objetivo del negocio** | **Cómo lo resolvimos** | **Objetos** |
 |---|---|---|
-| Que nadie arriende si está inactivo, atrasado o sobre su límite | Una función responde SI o el motivo del bloqueo, y un trigger la vuelve obligatoria en cada arriendo. Hoy 583 de 599 clientes pueden arrendar; 15 quedan bloqueados por inactivos y 1 por atraso. | FN_PUEDE_ARRENDAR, TRG_VALIDA_ARRIENDO |
-| Premiar al cliente puntual en vez de solo multar | Medalla ORO, PLATA o BRONCE según el porcentaje de devoluciones en plazo, con un límite de copias por medalla: 78 ORO, 347 PLATA y 174 BRONCE. | PKG_RESPONSABILIDAD_CLIENTE, SP_ACTUALIZA_MEDALLAS |
-| Que la multa nunca supere el valor de la copia | La multa se calcula con tope en el costo de reposición y se cobra sola al registrar la devolución. | FN_MULTA_CON_TOPE, TRG_TOPE_MULTA_DEVOLUCION |
-| Que todo pago corresponda a un arriendo y que no se pierdan pagos | Se rechaza el pago sin RENTAL_ID y se bloquea el borrado de arriendos. | TRG_VALIDA_PAGO_RENTAL, TRG_BLOQUEA_BORRADO_RENTAL |
+| Que no arriende quien está inactivo, atrasado o sobre su límite | Una función responde SI o el motivo del bloqueo, y un trigger la hace obligatoria en cada arriendo. Hoy 583 de 599 clientes pueden arrendar: 15 quedan bloqueados por inactivos y 1 por atraso. | FN_PUEDE_ARRENDAR, TRG_VALIDA_ARRIENDO |
+| Premiar al cliente puntual, además de multar | Medalla ORO, PLATA o BRONCE según el porcentaje de devoluciones a tiempo, con un límite de copias para cada una: 78 ORO, 347 PLATA y 174 BRONCE. | PKG_RESPONSABILIDAD_CLIENTE, SP_ACTUALIZA_MEDALLAS |
+| Que la multa nunca supere lo que vale la copia | La multa tiene tope en el costo de reposición y se cobra sola al registrar la devolución. | FN_MULTA_CON_TOPE, TRG_TOPE_MULTA_DEVOLUCION |
+| Que todo pago tenga su arriendo y que no se pierdan pagos | Se rechaza el pago sin RENTAL_ID y no se puede borrar un arriendo. | TRG_VALIDA_PAGO_RENTAL, TRG_BLOQUEA_BORRADO_RENTAL |
 | Saber quién cambió qué | Una línea de auditoría por cada operación sobre arriendos y pagos. | TRG_AUDITA_RENTAL, TRG_AUDITA_PAYMENT |
-| Que la gerencia decida con cifras | Reportes de copias fuera por banda de atraso, rentabilidad del inventario y simulación del plazo: con 3 días más de plazo los atrasos bajan de 45,8% a 14,0%, pero se dejan de cobrar 16.410 USD. | PKG_COBRANZA_INVENTARIO |
-| Leer la ficha de un cliente o de una película en una sola consulta | Modelo de 7 colecciones con los arriendos y pagos dentro del cliente, y el reparto dentro de la película. | MongoDB: customer, film, store y catálogos |
+| Que la gerencia decida con números | Reportes de copias fuera por banda de atraso, de rentabilidad del inventario y una simulación del plazo: con 3 días más los atrasos bajarían de 45,8% a 14,0%, pero se dejarían de cobrar 16.410 USD. | PKG_COBRANZA_INVENTARIO |
+| Ver la ficha de un cliente o de una película en una sola consulta | 7 colecciones: los arriendos y pagos van dentro del cliente y el reparto, dentro de la película. | MongoDB: customer, film, store y catálogos |
 
 ## A.4 Alcance
 
--   **Incluido.** Los bloques anónimos de análisis; los objetos almacenados con sus pruebas; el script Oracle consolidado, que se instala de una sola vez sobre el esquema del curso; el modelo de documentos con sus 7 colecciones; las correcciones del mapeo automático, y las operaciones CRUD, incluido un flujo de negocio completo en el mesón.
--   **Fuera del alcance.** Modificar las tablas o restricciones originales de Sakila, una interfaz gráfica para el usuario final y la sincronización automática entre Oracle y MongoDB. Todo se ejecuta desde SQL Developer o sqlplus y desde mongosh.
+Incluimos los bloques anónimos de análisis, los objetos almacenados con sus pruebas y el script Oracle consolidado, que se instala de una vez sobre el esquema del curso. En MongoDB incluimos el modelo de 7 colecciones, las correcciones al mapeo automático y las operaciones CRUD, con un flujo completo de arriendo en el mesón.
+
+Quedaron fuera los cambios a las tablas o restricciones originales de Sakila, una interfaz para el usuario final y la sincronización automática entre Oracle y MongoDB. Todo se ejecuta desde SQL Developer o sqlplus y desde mongosh.
 
 ## A.5 Tecnologías utilizadas
 
-| **Tecnología** | **Versión** | **Uso en el proyecto** |
+| **Tecnología** | **Versión** | **Para qué la usamos** |
 |---|---|---|
 | Oracle Database | 21c XE | Motor relacional: esquema SAKILA_BDY1103 con los scripts 1 a 4 del curso |
 | PL/SQL | 21c | Bloques anónimos, funciones, procedimientos, packages y triggers |
-| SQL Developer y sqlplus | 21c | Ejecución de los scripts y de las pruebas |
+| SQL Developer y sqlplus | 21c | Ejecutar los scripts y las pruebas |
 | MongoDB Server | 9.0.8 | Motor de documentos donde vive la base sakila |
-| mongosh | 2.14.1 | Consola de MongoDB: ejecuta las operaciones MQL del proyecto |
-| MongoDB Database Tools | 100.20.1 | mongoimport para cargar los 4 JSON del mapeo automático |
-| MongoDB Compass | 1.53.3 | Revisión visual de documentos e índices |
-| Git y GitHub | — | Repositorio Sakila-Proye: una rama por integrante y revisión antes de unir |
+| mongosh | 2.14.1 | Consola de MongoDB donde corren las operaciones del proyecto |
+| MongoDB Database Tools | 100.20.1 | mongoimport, para cargar los 4 JSON del mapeo automático |
+| MongoDB Compass | 1.53.3 | Revisar documentos e índices de forma visual |
+| Git y GitHub | — | Repositorio Sakila-Proye, con una rama por integrante y revisión antes de unir |
 """
     return [("NUEVO", t)]
 
@@ -96,34 +97,34 @@ Trabajamos sobre el esquema SAKILA_BDY1103, instalado con los scripts 1 a 4 del 
 *Tabla #. Datos de entrada en Oracle.*
 
 {entrada_ep2}
-Además del volumen, importa la calidad del modelo. Al analizarlo encontramos cuatro problemas que condicionan la solución. No los corregimos en las tablas, porque el proyecto no modifica la estructura original de Sakila, pero los objetos y el modelo de documentos los resuelven:
+El modelo también tiene problemas de diseño que condicionan la solución. No los corregimos en las tablas, porque el proyecto no toca la estructura original de Sakila, pero los objetos y el modelo de documentos se hacen cargo de ellos:
 
-| **Problema del modelo** | **Qué implica** | **Cómo lo resolvemos** |
+| **Problema del modelo** | **Qué provoca** | **Cómo lo resolvemos** |
 |---|---|---|
-| FILM.SPECIAL_FEATURES guarda una lista en un texto (1FN) | No se puede filtrar sin LIKE ni contar películas por característica | En MongoDB pasa a ser un arreglo (specialFeatures) |
-| PAYMENT.CUSTOMER_ID depende del arriendo (3FN) y RENTAL_ID acepta nulos | Un pago puede quedar sin arriendo o a nombre de otro cliente: hay 5 (H1) | TRG_VALIDA_PAGO_RENTAL; en MongoDB el pago vive dentro de su arriendo |
-| Dependencia circular STORE ↔ STAFF, ambas NOT NULL | No se puede crear la primera tienda ni su primer empleado sin violar una FK | El bloque 3 tolera una tienda sin gerente (NO_DATA_FOUND); en MongoDB el encargado vive dentro de la tienda |
-| FK_PAYMENT_RENTAL es ON DELETE SET NULL (H2) | Borrar un arriendo deja sus pagos huérfanos | TRG_BLOQUEA_BORRADO_RENTAL |
+| FILM.SPECIAL_FEATURES guarda una lista dentro de un texto (1FN) | No se puede filtrar sin LIKE ni contar películas por característica | En MongoDB pasa a ser un arreglo (specialFeatures) |
+| PAYMENT.CUSTOMER_ID depende del arriendo (3FN) y RENTAL_ID acepta nulos | Un pago puede quedar sin arriendo o a nombre de otro cliente; hoy hay 5 (H1) | TRG_VALIDA_PAGO_RENTAL; en MongoDB el pago vive dentro de su arriendo |
+| Dependencia circular STORE ↔ STAFF, las dos NOT NULL | No se puede crear la primera tienda ni su primer empleado sin romper una FK | El bloque 3 acepta una tienda sin gerente (NO_DATA_FOUND); en MongoDB el encargado vive dentro de la tienda |
+| FK_PAYMENT_RENTAL es ON DELETE SET NULL (H2) | Si se borra un arriendo, sus pagos quedan huérfanos | TRG_BLOQUEA_BORRADO_RENTAL |
 
 ![]({IMG_P1}image5.png){{width=6.2in}}
 
 *Figura #. Modelo relacional de Sakila en el esquema SAKILA_BDY1103.*
 
-## B.2 Hallazgos: lo que dicen los datos
+## B.2 Lo que dicen los datos
 
-Cada objeto de la solución responde a un hallazgo medido en Oracle. Las cifras se comprueban con una consulta que compara 33 datos contra lo esperado (punto K.1), y todas dan OK:
+Cada objeto de la solución responde a un hallazgo medido en Oracle. El script compara 33 de estas cifras con las que usa el informe (punto K.1), y todas dan OK:
 
 | **Hallazgo** | **Dato verificado en Oracle** | **Qué significa para el negocio** |
 |---|---|---|
-| H1 | 5 de 16.049 pagos sin RENTAL_ID (9,95 USD) | Dinero que no se puede asociar a ninguna copia |
-| H2 | FK_PAYMENT_RENTAL es ON DELETE SET NULL | Borrar un arriendo crea más pagos huérfanos |
+| H1 | 5 de 16.049 pagos sin RENTAL_ID (9,95 USD) | Plata que no se puede asociar a ninguna copia |
+| H2 | FK_PAYMENT_RENTAL es ON DELETE SET NULL | Borrar un arriendo deja más pagos huérfanos |
 | H3 | 45,8% de las devoluciones llega tarde: 66,9% con plazo de 3 días y 23,3% con plazo de 7 | El atraso depende más del plazo de la película que del cliente |
-| H4 | Las multas son 20.192 de 67.417 USD (30% del ingreso) | La multa es ingreso: cambiarla tiene costo |
-| H5 | 490 clientes hicieron 1.709 arriendos con otra copia vencida en casa | Se presta a quien ya debe |
-| H6 | 15 clientes inactivos registran 404 arriendos | Arriendan clientes que no deberían |
-| H7 | 3.331 de 4.581 copias no recuperan su costo; brecha de 35.009 USD | Capital inmovilizado |
-| H8 | 42 de 1.000 películas no tienen ninguna copia | Catálogo que no se puede arrendar |
-| H9 | 1 copia vencida con 171 días de atraso sobre un costo de 20,99 USD | Sin tope, la multa vale 8 veces la copia |
+| H4 | Las multas son 20.192 de 67.417 USD (30% del ingreso) | Cambiar la multa tiene un costo directo |
+| H5 | 490 clientes hicieron 1.709 arriendos con otra copia vencida en casa | Se le presta a quien ya debe |
+| H6 | 15 clientes inactivos tienen 404 arriendos | Arriendan clientes que no deberían |
+| H7 | 3.331 de 4.581 copias no recuperan su costo; la brecha es de 35.009 USD | Capital parado en estanterías |
+| H8 | 42 de 1.000 películas no tienen ninguna copia | Títulos del catálogo que nadie puede arrendar |
+| H9 | 1 copia vencida con 171 días de atraso y un costo de 20,99 USD | Sin tope, la multa vale 8 veces la copia |
 | H10 | 15 de 16 tablas guardan solo LAST_UPDATE; ninguna guarda usuario ni operación | No se sabe quién cambia los datos |
 
 ## B.3 Información que se necesita generar
@@ -133,12 +134,12 @@ Cada objeto de la solución responde a un hallazgo medido en Oracle. Las cifras 
 {salida_ep2}
 ## B.4 Datos de entrada para MongoDB
 
-Para la etapa de migración, el curso entregó cuatro JSON generados por un mapeo automático desde Oracle. Cada archivo es un arreglo de documentos y se importa con mongoimport \\--jsonArray (punto N.1).
+Para la migración, el curso entregó cuatro JSON generados con un mapeo automático desde Oracle. Cada archivo es un arreglo de documentos y se importa con mongoimport \\--jsonArray (punto N.1).
 
 *Tabla 3. Datos de entrada.*
 
 {t3}
-Antes de corregir, comparamos una por una las 15 tablas de Oracle con datos contra los JSON: conteos, ids, columnas, montos y fechas. Estas fueron las diferencias, y el punto N corrige cada una.
+Antes de corregir nada, comparamos una por una las 15 tablas de Oracle que tienen datos con los JSON: conteos, ids, columnas, montos y fechas. Encontramos estas diferencias, que el punto N corrige una a una.
 
 *Tabla 4. Diferencias entre Oracle y los JSON.*
 
@@ -164,43 +165,43 @@ def punto_c():
 
 ## C.1 Los bloques anónimos de análisis
 
-La primera etapa del proyecto recorre los datos con tres bloques anónimos. Cada uno responde una pregunta del negocio y en conjunto usan todos los elementos de esta parte: tipos compuestos, cursores con y sin parámetros, loops anidados y excepciones. Los tres usan la misma fecha de corte que el resto del proyecto, FN_FECHA_CORTE (14/02/2006 15:16:03, el último arriendo registrado), y cuentan los días como los cobra Sakila, por días de calendario. Así sus cifras calzan con las de los objetos almacenados.
+La primera etapa recorre los datos con tres bloques anónimos. Cada uno contesta una pregunta del negocio, y entre los tres usan todo lo que pide esta parte: tipos compuestos, cursores con y sin parámetros, loops anidados y excepciones. Los tres toman la misma fecha de corte que el resto del proyecto, FN_FECHA_CORTE (14/02/2006 15:16:03, el último arriendo registrado), y cuentan los días como los cobra Sakila, por días de calendario. Por eso sus cifras calzan con las de los objetos almacenados.
 
-| **Bloque** | **Pregunta de negocio** | **Resultado** | **Elementos que usa** |
+| **Bloque** | **Pregunta del negocio** | **Resultado** | **Qué usa** |
 |---|---|---|---|
-| 1. Pagos sin arriendo | ¿Cuánto dinero entró sin que se sepa de qué arriendo viene? | 5 pagos por 9,95 USD | SELECT INTO con agregados |
+| 1. Pagos sin arriendo | ¿Cuánta plata entró sin que se sepa de qué arriendo viene? | 5 pagos por 9,95 USD | SELECT INTO con agregados |
 | 2. Responsabilidad por tienda | ¿Qué tan puntuales son los clientes de cada tienda? | 45,8% de las devoluciones llega tarde (46,3% en la tienda 1 y 45,4% en la 2) | 3 RECORD, cursor sin parámetros, cursor con parámetro, loops anidados, WHEN OTHERS |
-| 3. Copias fuera de tienda y riesgo de la multa sin tope | ¿Qué copias siguen fuera, cuál es su riesgo y cuándo la multa supera el valor de la copia? | 183 copias fuera: 182 en plazo y 1 vencida con 171 días, cuya multa ya es 8,1 veces su costo | 3 RECORD, 4 tipos VARRAY, cursor sin parámetros, cursor con parámetro, loops anidados, 3 excepciones predefinidas y 2 definidas por el usuario |
+| 3. Copias fuera de tienda y riesgo de la multa sin tope | ¿Qué copias siguen fuera, cuánto riesgo tienen y cuándo la multa pasa el valor de la copia? | 183 copias fuera: 182 en plazo y 1 vencida con 171 días, cuya multa ya es 8,1 veces su costo | 3 RECORD, 4 tipos VARRAY, cursor sin parámetros, cursor con parámetro, loops anidados, 3 excepciones de Oracle y 2 propias |
 
-El bloque 3 es el más completo: un loop externo recorre las tiendas y, por cada una, un loop interno recorre sus copias fuera. Cada copia llega en un RECORD, un VARRAY la clasifica en una banda de antigüedad y otro RECORD acumula el resultado de la tienda. Mientras tanto, un bloque anidado detecta con una excepción propia cuándo la multa ya supera el valor de la copia. Los puntos C, D y E muestran cada parte de este bloque; su código completo está en el script consolidado y su salida, en el punto K.2.
+El bloque 3 es el que junta todo. Un loop externo recorre las tiendas y, por cada una, un loop interno recorre sus copias fuera. Cada copia llega en un RECORD, un VARRAY la ubica en una banda de antigüedad y otro RECORD va sumando el resultado de la tienda. Mientras tanto, un bloque anidado avisa con una excepción propia cuando la multa ya pasó el valor de la copia. En C, D y E mostramos cada parte de ese bloque; el código completo está en el script y la salida, en el punto K.2.
 
 ![]({IMG_P1}image2.png){{width=5.6in}}
 
-*Figura #. El RECORD entrega el atraso de la copia, el VARRAY(5) lo clasifica en su banda y otro RECORD acumula el resultado por tienda.*
+*Figura #. El RECORD entrega el atraso de la copia, el VARRAY(5) la ubica en su banda y otro RECORD suma el resultado por tienda.*
 
-## C.2 RECORD: una ficha con los datos de una entidad
+## C.2 RECORD: los datos de una entidad en una sola variable
 
-Un RECORD agrupa en una sola variable datos de distinto tipo que pertenecen a una misma entidad. Declaramos cada campo con %TYPE, así que si cambia el tipo de una columna en la tabla, el RECORD lo sigue sin tocar el código. El bloque 3 declara tres:
+Un RECORD junta en una variable datos de distinto tipo que pertenecen a lo mismo. Declaramos cada campo con %TYPE, así que si la columna cambia de tipo en la tabla, el RECORD se ajusta sin tocar el código. El bloque 3 declara tres:
 
 {codigo(tipos_b3)}
 
--   **R_TIENDA** agrupa el identificador y la ubicación de cada sucursal. Viaja del loop externo al interno sin repetir consultas.
--   **R_FUGA** agrupa los ocho datos de una copia que no ha vuelto, tal como los entrega el cursor C_FUGAS: arriendo, cliente, copia, título, costo de reposición, fecha, plazo y días de atraso. Con un solo FETCH queda todo lo necesario para clasificarla y calcular su multa.
--   **R_RESUMEN** agrupa los seis acumuladores de una tienda junto con su identificación y gerente. El mismo tipo se usa tres veces: para la tienda en curso (V_RES_TDA), para el total (V_RES_GLOB) y como plantilla en blanco para reiniciar el acumulador en cada tienda (V_VACIO). Los acumuladores parten en 0 gracias al valor por defecto de cada campo.
+R_TIENDA lleva el identificador y la ubicación de la sucursal, y pasa del loop externo al interno sin volver a consultar. R_FUGA lleva los ocho datos de una copia que no ha vuelto, tal como los entrega el cursor C_FUGAS: arriendo, cliente, copia, título, costo de reposición, fecha, plazo y días de atraso. Con un solo FETCH queda todo lo necesario para clasificarla y calcular su multa.
 
-El bloque 2 usa el mismo patrón para resumir la responsabilidad de los clientes: R_CLIENTE trae un arriendo con los días que el cliente tuvo la película, y R_RESUMEN_TIENDA acumula entregas en plazo, tardías y sin devolver.
+R_RESUMEN guarda los seis acumuladores de una tienda, con su identificación y su gerente. Usamos el mismo tipo tres veces: para la tienda en curso (V_RES_TDA), para el total (V_RES_GLOB) y como plantilla vacía para reiniciar el acumulador en cada tienda (V_VACIO). Los acumuladores parten en 0 porque cada campo tiene ese valor por defecto.
+
+El bloque 2 hace lo mismo con la puntualidad de los clientes: R_CLIENTE trae un arriendo con los días que el cliente tuvo la película, y R_RESUMEN_TIENDA suma las devoluciones a tiempo, las tardías y las que siguen fuera.
 
 {codigo(record_b2)}
 
-## C.3 VARRAY: una escala fija definida por el negocio
+## C.3 VARRAY: una escala fija que define el negocio
 
-Un VARRAY es una lista ordenada de elementos del mismo tipo, con un tamaño máximo fijo, que se recorre por posición. Lo usamos para la política de cobranza: cinco bandas de antigüedad del atraso, cada una con su umbral, su nombre y su acción sugerida. Además, tres VARRAY paralelos acumulan por banda las copias, el capital y la multa.
+Un VARRAY es una lista ordenada de elementos del mismo tipo, con un tamaño máximo fijo, que se recorre por posición. Lo usamos para la política de cobranza: cinco bandas de antigüedad del atraso, cada una con su umbral, su nombre y la acción que sugerimos. Otros tres VARRAY, en paralelo, suman por banda las copias, el capital y la multa.
 
 {codigo(varray)}
 
-**Por qué tamaño 5.** El límite no es técnico: lo fija la política del negocio, que define cinco bandas (VIGENTE, RECUPERABLE, DUDOSA, PERDIDA e INCOBRABLE) con umbrales de 0, 30, 90, 180 días y sin límite. Agregar una sexta banda es cambiar la política, no ampliar un arreglo, y la salida del bloque lo deja a la vista con V_UMBRAL.COUNT y V_UMBRAL.LIMIT.
+¿Por qué tamaño 5? Porque la política tiene cinco bandas (VIGENTE, RECUPERABLE, DUDOSA, PERDIDA e INCOBRABLE), con umbrales de 0, 30, 90 y 180 días y una última sin límite. Agregar una sexta sería cambiar la política, no agrandar un arreglo. La salida del bloque lo muestra con V_UMBRAL.COUNT y V_UMBRAL.LIMIT.
 
-**Cómo se recorre.** Por cada copia que entrega el cursor, un FOR sobre el VARRAY compara el atraso con cada umbral y se detiene con EXIT en el primero que lo cubre, así que las bandas son excluyentes. El RECORD entrega el dato, el VARRAY lo clasifica y los acumuladores guardan el resultado, todo en una sola pasada:
+Para recorrerlo, por cada copia que entrega el cursor un FOR compara el atraso con cada umbral y corta con EXIT en el primero que lo cubre, así cada copia cae en una sola banda. El RECORD entrega el dato, el VARRAY lo clasifica y los acumuladores guardan el resultado, todo en una pasada:
 
 {codigo(clasif)}
 
@@ -208,12 +209,11 @@ Al final, otro FOR recorre el VARRAY para imprimir el reporte por banda:
 
 {codigo(reporte)}
 
-## C.4 Qué aportan los tipos compuestos
+## C.4 Qué ganamos con los tipos compuestos
 
--   **Menos variables sueltas.** Clasificar en 5 bandas y acumular 3 métricas por banda habría exigido 15 variables independientes. Con T_MONTO son 3 arreglos que se recorren con un FOR.
--   **La regla de negocio queda en un solo lugar.** Si la gerencia decide que una copia es RECUPERABLE hasta los 45 días y no hasta los 30, se cambia un literal en el constructor, no una cadena de IF y ELSIF.
--   **Estructuras completas entre módulos.** R_FUGA transporta los ocho datos de una copia en una sola variable, listos para pasarse como parámetro.
--   **De bloque a objeto almacenado.** En la segunda etapa, las mismas bandas pasaron a PKG_COBRANZA_INVENTARIO como VARRAY privados del body. Quien pide un reporte no ve ni puede cambiar los umbrales:
+Sin los VARRAY, clasificar en 5 bandas y sumar 3 cosas por banda habría pedido 15 variables sueltas; con T_MONTO son 3 arreglos que se recorren con un FOR. La regla de negocio queda en un solo lugar: si la gerencia decide que una copia es RECUPERABLE hasta los 45 días y no hasta los 30, se cambia un número en el constructor y no una cadena de IF y ELSIF. Y R_FUGA permite pasar los ocho datos de una copia como un solo parámetro.
+
+En la segunda etapa, las mismas bandas pasaron a PKG_COBRANZA_INVENTARIO como VARRAY privados del body. Quien pide un reporte no ve los umbrales y no puede cambiarlos:
 
 {codigo(pkg_varray)}
 """
@@ -223,7 +223,7 @@ Al final, otro FOR recorre el VARRAY para imprimir el reporte por banda:
 # ---------------------------------------------------------------------------
 def punto_d():
     c_tiendas = sin_sangria(entre(entre(P1, "BLOQUE 3.", None), "-- CURSOR SIN PARÁMETROS", "ORDER BY ST.STORE_ID;", True))
-    c_fugas = sin_sangria(entre(P1, "-- CURSOR CON PARÁMETRO: copias no devueltas", "ORDER BY DIAS_ATRASO DESC;", True))
+    c_fugas = sin_sangria(entre(P1, "-- CURSOR CON PARÁMETRO: copias sin devolver", "ORDER BY DIAS_ATRASO DESC;", True))
     b3 = entre(P1, "BLOQUE 3.", None)
     externo = sin_sangria(entre(b3, "-- LOOP EXTERNO: recorre las tiendas", "V_RES_TDA.PAIS      := V_TIENDA.PAIS;", True))
     interno = sin_sangria(entre(b3, "-- LOOP INTERNO: recorre las copias no devueltas", "V_MULTA_COPIA := GREATEST", True))
@@ -235,56 +235,53 @@ def punto_d():
 
 ## D.1 Por qué usamos cursores explícitos
 
-Un cursor explícito es una consulta con nombre que el programa recorre fila por fila. Lo usamos cuando cada fila necesita un cálculo o una decisión propia que no cabe en un solo SELECT: clasificar una copia por banda, decidir si un arriendo llegó tarde o detectar cuándo una multa supera el valor de la copia. Con OPEN, FETCH, EXIT WHEN %NOTFOUND y CLOSE controlamos cada fase, y en los objetos almacenados usamos la forma corta FOR registro IN cursor LOOP, que abre, recorre y cierra solo.
+Un cursor explícito es una consulta con nombre que el programa recorre fila por fila. Lo usamos cuando cada fila necesita un cálculo o una decisión propia que no cabe en un solo SELECT: ubicar una copia en su banda, decidir si un arriendo llegó tarde o detectar cuándo una multa pasa el valor de la copia. En los bloques controlamos cada paso con OPEN, FETCH, EXIT WHEN %NOTFOUND y CLOSE. En los objetos almacenados usamos la forma corta, FOR registro IN cursor LOOP, que abre, recorre y cierra el cursor sola.
 
-La pregunta de negocio que ordena los bloques 2 y 3 tiene dos niveles: primero la tienda y después el detalle de esa tienda. Por eso combinamos dos cursores.
+La pregunta que ordena los bloques 2 y 3 tiene dos niveles, primero la tienda y después lo que pasa en esa tienda. Por eso combinamos dos cursores.
 
-## D.2 Cursor sin parámetros: el maestro
+## D.2 Cursor sin parámetros: las tiendas
 
-C_TIENDAS recorre las sucursales con su ciudad y su país. No depende de ningún valor externo: siempre devuelve lo mismo, sin importar cuándo se abra, y por eso no lleva parámetros.
+C_TIENDAS recorre las sucursales con su ciudad y su país. No depende de nada externo y siempre devuelve lo mismo, así que no necesita parámetros.
 
 {codigo(c_tiendas)}
 
-## D.3 Cursor con parámetros: el detalle de cada tienda
+## D.3 Cursor con parámetro: lo que pasa en cada tienda
 
-C_FUGAS recibe la tienda como parámetro y devuelve sus copias sin devolver, ya unidas con INVENTORY y FILM y con el atraso calculado contra la fecha de corte. El parámetro permite declarar la consulta una sola vez y reutilizarla para cada sucursal: si Sakila abre una tercera tienda, el código no cambia, el loop externo da una vuelta más.
+C_FUGAS recibe la tienda y devuelve sus copias sin devolver, ya unidas con INVENTORY y FILM y con el atraso calculado contra la fecha de corte. Gracias al parámetro, la consulta se escribe una vez y sirve para cualquier sucursal. Si Sakila abriera una tercera tienda, el código seguiría igual: el loop externo daría una vuelta más.
 
 {codigo(c_fugas)}
 
-## D.4 Loops anidados trabajando en forma simultánea
+## D.4 Dos loops anidados que trabajan a la vez
 
-El cursor externo abre el interno una vez por cada tienda, con el STORE_ID de la fila en curso. Mientras el loop interno recorre las copias de esa tienda, el externo queda detenido en su fila; al cerrarse el interno, el externo avanza a la siguiente tienda y vuelve a abrir C_FUGAS con otro parámetro. Este es el esqueleto del bloque 3:
+El cursor externo abre el interno una vez por tienda, con el STORE_ID de la fila en curso. Mientras el loop interno recorre las copias de esa tienda, el externo espera en su fila. Cuando el interno termina y se cierra, el externo pasa a la tienda siguiente y vuelve a abrir C_FUGAS con otro parámetro. Este es el esqueleto del bloque 3:
 
 {codigo(esqueleto)}
 
-El bloque 2 tiene la misma estructura con otro detalle: C_TIENDAS afuera y C_CLIENTES(P_STORE_ID) adentro, que trae todos los arriendos de la tienda con los días que el cliente tuvo la película. Así obtiene el resumen por tienda y el total en un solo recorrido.
+El bloque 2 tiene la misma forma, con C_TIENDAS afuera y C_CLIENTES(P_STORE_ID) adentro, que trae todos los arriendos de la tienda con los días que el cliente tuvo la película. Así saca el resumen de cada tienda y el total en un solo recorrido.
 
 | **Criterio** | **C_TIENDAS (sin parámetros)** | **C_FUGAS y C_CLIENTES (con parámetro)** |
 |---|---|---|
-| Consulta | Une STORE, ADDRESS, CITY y COUNTRY | Unen RENTAL, INVENTORY y FILM, y calculan días con TRUNC sobre las fechas |
-| Parámetro | Ninguno: devuelve siempre las mismas tiendas | P_STORE_ID: el resultado cambia según la tienda en curso |
-| Cuántas veces se abre | Una vez, en el loop externo | Una vez por cada tienda, dentro del loop externo |
+| Consulta | Une STORE, ADDRESS, CITY y COUNTRY | Unen RENTAL, INVENTORY y FILM y calculan los días con TRUNC |
+| Parámetro | Ninguno: siempre devuelve las mismas tiendas | P_STORE_ID: el resultado cambia según la tienda en curso |
+| Cuántas veces se abre | Una, en el loop externo | Una por cada tienda, dentro del loop externo |
 | Qué entrega | El RECORD R_TIENDA | El RECORD R_FUGA o R_CLIENTE |
 
-## D.5 Qué ganamos con cursores y loops anidados
+## D.5 Qué ganamos con los cursores y los loops anidados
 
--   **Fila por fila y con poca memoria.** C_FUGAS procesa una copia a la vez; solo el RECORD de la fila actual vive en memoria, aunque RENTAL tenga 16.044 filas.
--   **Una consulta, varias tiendas.** El parámetro evita duplicar el SQL por sucursal.
--   **Varias tablas en un solo FETCH.** Cada fila llega ya unida con INVENTORY y FILM, sin consultas extra dentro del loop.
--   **Resultados por tienda y totales a la vez.** El loop externo cierra el resumen de cada tienda y lo suma al global antes de pasar a la siguiente.
+C_FUGAS procesa una copia a la vez, así que en memoria solo vive el RECORD de la fila actual, aunque RENTAL tenga 16.044 filas. El parámetro evita repetir el SQL por sucursal, y cada fila llega ya unida con INVENTORY y FILM, sin consultas extra dentro del loop. Además, el loop externo cierra el resumen de cada tienda y lo suma al total antes de pasar a la siguiente, de modo que salen las dos cosas en un solo recorrido.
 
 ## D.6 Cursores dentro de los objetos almacenados
 
-Los objetos de la segunda etapa reutilizan el mismo patrón. Por ejemplo, PR_REPORTE_TIENDA de PKG_RESPONSABILIDAD_CLIENTE declara un cursor con parámetro para recorrer los clientes de una tienda:
+Los objetos de la segunda etapa repiten la idea. PR_REPORTE_TIENDA, de PKG_RESPONSABILIDAD_CLIENTE, declara un cursor con parámetro para recorrer los clientes de una tienda:
 
 {codigo(c_clientes_pkg)}
 
 | **Objeto** | **Cursor** | **Para qué** |
 |---|---|---|
-| PKG_RESPONSABILIDAD_CLIENTE.PR_REPORTE_TIENDA | C_CLIENTES(P_TIENDA), con parámetro | Recorre los clientes de una tienda con su medalla, límite y respuesta de FN_PUEDE_ARRENDAR |
-| PKG_COBRANZA_INVENTARIO.PR_REPORTE_FUGA_TIENDA | C_FUERA(p_tienda), con parámetro | Copias fuera de una tienda, clasificadas por banda |
-| PKG_COBRANZA_INVENTARIO.PR_REPORTE_FUGA | C_TIENDAS, sin parámetros | Recorre las tiendas y llama al reporte de cada una: loop externo y loop interno en dos procedimientos |
-| PKG_COBRANZA_INVENTARIO.PR_REPORTE_RENTABILIDAD | C_COPIAS(p_tienda), con parámetro | Mide cada copia de la tienda contra su costo de reposición |
+| PKG_RESPONSABILIDAD_CLIENTE.PR_REPORTE_TIENDA | C_CLIENTES(P_TIENDA), con parámetro | Recorre los clientes de una tienda con su medalla, su límite y la respuesta de FN_PUEDE_ARRENDAR |
+| PKG_COBRANZA_INVENTARIO.PR_REPORTE_FUGA_TIENDA | C_FUERA(p_tienda), con parámetro | Copias fuera de una tienda, ordenadas por banda |
+| PKG_COBRANZA_INVENTARIO.PR_REPORTE_FUGA | C_TIENDAS, sin parámetros | Recorre las tiendas y llama al reporte de cada una; el loop externo y el interno quedan en dos procedimientos |
+| PKG_COBRANZA_INVENTARIO.PR_REPORTE_RENTABILIDAD | C_COPIAS(p_tienda), con parámetro | Compara cada copia de la tienda con su costo de reposición |
 """
     return [("NUEVO", t)]
 
@@ -294,9 +291,8 @@ def punto_e():
     b3 = entre(P1, "BLOQUE 3.", None)
     decl = sin_sangria(entre(b3, "-- EXCEPCIONES DEFINIDAS POR EL USUARIO", "E_TIENDA_SIN_FUGAS EXCEPTION;", True))
     gerente = sin_sangria(entre(b3, "-- EXCEPCIONES PREDEFINIDAS: NO_DATA_FOUND", "        END;", True))
-    ratio = sin_sangria(entre(b3, "-- BLOQUE ANIDADO: conviven", "            END;", True))
+    ratio = sin_sangria(entre(b3, "-- BLOQUE ANIDADO: aquí conviven", "            END;", True))
     tienda = sin_sangria(entre(b3, "-- EXCEPCIÓN DEFINIDA POR EL USUARIO A NIVEL DE TIENDA", "        END;", True))
-    red = sin_sangria(entre(b3, "-- RED DE SEGURIDAD DEL BLOQUE COMPLETO", "END;", True))
     pkg_body = objeto("PKG_COBRANZA_INVENTARIO", "PACKAGE BODY")
     simula = sin_sangria(entre(pkg_body, "E_DIAS_INVALIDOS   EXCEPTION;", "RAISE_APPLICATION_ERROR(-20203", True))
     sp_med = objeto("SP_MEDALLA_CLIENTE", "PROCEDURE")
@@ -305,28 +301,28 @@ def punto_e():
     savepoint = sin_sangria(entre(act, "SAVEPOINT SV_ACTUALIZA_MEDALLAS;", "END SP_ACTUALIZA_MEDALLAS;", True))
     t = f"""# E. Control de excepciones
 
-## E.1 Excepciones predefinidas y definidas por el usuario
+## E.1 Excepciones de Oracle y excepciones propias
 
-Oracle lanza una excepción **predefinida** cuando algo falla técnicamente: un SELECT INTO que no encuentra filas, una división por cero, una fila duplicada. Ya traen nombre y no hay que declararlas. Pero hay situaciones en que la sentencia funciona perfectamente y aun así el resultado viola una regla del negocio: una multa que ya vale más que la copia, una tienda sin copias pendientes que no debe confundirse con un error, un pago sin arriendo. Oracle no tiene cómo saberlo. Ahí corresponde una excepción **definida por el usuario**, que declaramos y lanzamos nosotros.
+Oracle lanza una excepción **predefinida** cuando algo falla técnicamente: un SELECT INTO que no encuentra filas, una división por cero, una fila duplicada. Ya vienen con nombre y no hay que declararlas. Pero a veces la sentencia funciona bien y aun así el resultado rompe una regla del negocio, como una multa que ya vale más que la copia, una tienda sin copias pendientes que no queremos confundir con un error o un pago sin arriendo. Oracle no tiene cómo saberlo, y para eso declaramos y lanzamos nuestras propias excepciones, **definidas por el usuario**.
 
-En el proyecto usamos tres formas:
+En el proyecto aparecen de tres maneras:
 
 | **Forma** | **Cuándo la usamos** | **Ejemplos del proyecto** |
 |---|---|---|
-| Excepción predefinida de Oracle | El motor detecta una condición técnica | NO_DATA_FOUND, TOO_MANY_ROWS, ZERO_DIVIDE |
-| Excepción declarada con EXCEPTION y RAISE | Una regla del negocio que el propio bloque detecta y maneja | E_MULTA_SUPERA_VALOR, E_TIENDA_SIN_FUGAS, E_DIAS_INVALIDOS |
-| RAISE_APPLICATION_ERROR con código propio (-20000 a -20999) | Una regla del negocio que debe llegar a quien llamó, con un mensaje claro | -20101 cliente inexistente, -20301 pago sin arriendo, -20303 cliente que no puede arrendar |
+| Excepción predefinida de Oracle | El motor detecta un problema técnico | NO_DATA_FOUND, TOO_MANY_ROWS, ZERO_DIVIDE |
+| Excepción declarada con EXCEPTION y lanzada con RAISE | El bloque detecta una regla del negocio y la maneja ahí mismo | E_MULTA_SUPERA_VALOR, E_TIENDA_SIN_FUGAS, E_DIAS_INVALIDOS |
+| RAISE_APPLICATION_ERROR con un código propio (-20000 a -20999) | La regla tiene que llegar a quien llamó, con un mensaje claro | -20101 cliente que no existe, -20301 pago sin arriendo, -20303 cliente que no puede arrendar |
 
 ## E.2 Excepciones predefinidas en el proyecto
 
-| **Excepción** | **Se dispara cuando** | **Dónde puede ocurrir** | **Tratamiento** |
+| **Excepción** | **Cuándo salta** | **Dónde puede pasar** | **Qué hacemos** |
 |---|---|---|---|
-| NO_DATA_FOUND | Un SELECT INTO no encuentra filas | Gerente de una tienda que quedó sin MANAGER_STAFF_ID (dependencia circular STORE ↔ STAFF); cliente, tienda o copia que no existen en los objetos almacenados | En el bloque 3 se asigna «(sin gerente asignado)» y el análisis sigue; en los objetos se convierte en un error -201xx o -202xx con mensaje de negocio |
-| TOO_MANY_ROWS | Un SELECT INTO encuentra más de una fila | La misma consulta del gerente | Se informa «(más de un gerente registrado)» |
-| ZERO_DIVIDE | Se divide por cero | Razón multa / costo de reposición si una película tuviera costo 0 | Se informa la copia y el recorrido continúa |
-| OTHERS | Cualquier error no previsto | Red de seguridad al final de los bloques 2 y 3 | Cierra los cursores abiertos e informa SQLERRM y SQLCODE |
+| NO_DATA_FOUND | Un SELECT INTO no encuentra filas | El gerente de una tienda que quedó sin MANAGER_STAFF_ID (dependencia circular STORE ↔ STAFF); un cliente, una tienda o una copia que no existen | En el bloque 3 anotamos «(sin gerente asignado)» y seguimos; en los objetos lo convertimos en un error -201xx o -202xx con un mensaje de negocio |
+| TOO_MANY_ROWS | Un SELECT INTO encuentra más de una fila | La misma consulta del gerente | Anotamos «(más de un gerente registrado)» |
+| ZERO_DIVIDE | Se divide por cero | La razón multa / costo de reposición, si una película tuviera costo 0 | Informamos la copia y seguimos con la siguiente |
+| OTHERS | Cualquier error que no previmos | Al final de los bloques 2 y 3 | Cerramos los cursores abiertos e informamos SQLERRM y SQLCODE |
 
-El bloque anidado del gerente muestra el uso de dos predefinidas sin detener el análisis de las demás tiendas:
+Así queda el bloque anidado del gerente, que usa dos predefinidas sin detener el análisis de las otras tiendas:
 
 {codigo(gerente)}
 
@@ -334,48 +330,48 @@ El bloque anidado del gerente muestra el uso de dos predefinidas sin detener el 
 
 {codigo(decl)}
 
-**E_MULTA_SUPERA_VALOR** protege la regla de que la multa no debería superar el valor de reposición de la copia. Oracle no la detecta solo: la división da un número válido, por ejemplo 8,1. El bloque calcula la razón y lanza la excepción cuando pasa de 1. En el mismo bloque anidado conviven una predefinida y una propia, y el recorrido sigue con la copia siguiente:
+**E_MULTA_SUPERA_VALOR** cuida que la multa no pase el valor de reposición de la copia. Oracle no lo detecta solo, porque la división da un número perfectamente válido, por ejemplo 8,1. El bloque calcula la razón y lanza la excepción cuando pasa de 1. En el mismo bloque anidado conviven una predefinida y una propia, y el recorrido sigue con la copia siguiente:
 
 {codigo(ratio)}
 
-Con los datos reales se dispara una vez: la copia 6 de ACADEMY DINOSAUR, con 171 días de atraso, tiene una multa de 171 USD sobre un costo de 20,99 USD (punto K.2). Ese caso es el que justifica FN_MULTA_CON_TOPE y el trigger que cobra la multa con tope.
+Con los datos reales salta una vez, con la copia 6 de ACADEMY DINOSAUR: 171 días de atraso, una multa de 171 USD y un costo de 20,99 USD (punto K.2). Ese caso es el que justifica FN_MULTA_CON_TOPE y el trigger que cobra la multa con tope.
 
-**E_TIENDA_SIN_FUGAS** distingue una buena noticia de un error. Si una tienda no tiene copias pendientes, el loop interno simplemente no encuentra filas, lo que para Oracle es normal; para el negocio merece un mensaje propio y no un resumen de puros ceros:
+**E_TIENDA_SIN_FUGAS** separa una buena noticia de un error. Si una tienda no tiene copias pendientes, el loop interno simplemente no encuentra filas; para Oracle eso es normal, pero para el negocio merece un mensaje propio y no un resumen lleno de ceros:
 
 {codigo(tienda)}
 
-**E_DIAS_INVALIDOS**, en PKG_COBRANZA_INVENTARIO.PR_SIMULA_PLAZO, rechaza una simulación con días de plazo negativos y la convierte en un error con código para quien llamó:
+**E_DIAS_INVALIDOS**, en PKG_COBRANZA_INVENTARIO.PR_SIMULA_PLAZO, rechaza una simulación con días de plazo negativos y la devuelve como error con código a quien llamó:
 
 {codigo(simula)}
 
 ## E.4 Errores de negocio con RAISE_APPLICATION_ERROR
 
-Cuando una regla tiene que detener la operación y llegar a quien llamó, usamos RAISE_APPLICATION_ERROR con un código propio. Cada integrante reservó un rango para no repetir códigos:
+Cuando una regla tiene que detener la operación y avisarle a quien llamó, usamos RAISE_APPLICATION_ERROR con un código propio. Cada integrante tomó un rango distinto para no repetir códigos:
 
-| **Código** | **Objeto** | **Regla que protege** |
+| **Código** | **Objeto** | **Regla que cuida** |
 |---|---|---|
-| -20101 | SP_MEDALLA_CLIENTE | El cliente consultado debe existir |
-| -20102 | FN_PUEDE_ARRENDAR | El cliente consultado debe existir |
-| -20103 | PKG_RESPONSABILIDAD_CLIENTE.PR_REPORTE_TIENDA | La tienda debe existir |
-| -20201 | FN_MULTA_CON_TOPE | La copia debe existir |
-| -20202 | FN_RENTABILIDAD_COPIA | La copia debe existir |
+| -20101 | SP_MEDALLA_CLIENTE | El cliente consultado tiene que existir |
+| -20102 | FN_PUEDE_ARRENDAR | El cliente consultado tiene que existir |
+| -20103 | PKG_RESPONSABILIDAD_CLIENTE.PR_REPORTE_TIENDA | La tienda tiene que existir |
+| -20201 | FN_MULTA_CON_TOPE | La copia tiene que existir |
+| -20202 | FN_RENTABILIDAD_COPIA | La copia tiene que existir |
 | -20203 | PKG_COBRANZA_INVENTARIO.PR_SIMULA_PLAZO | Los días extra de plazo no pueden ser negativos |
-| -20204 | PKG_COBRANZA_INVENTARIO | La tienda debe existir |
-| -20301 | TRG_VALIDA_PAGO_RENTAL | Todo pago debe indicar su arriendo |
+| -20204 | PKG_COBRANZA_INVENTARIO | La tienda tiene que existir |
+| -20301 | TRG_VALIDA_PAGO_RENTAL | Todo pago tiene que decir a qué arriendo corresponde |
 | -20303 | TRG_VALIDA_ARRIENDO | Solo arrienda un cliente activo, sin atraso y bajo su límite |
-| -20304 | TRG_BLOQUEA_BORRADO_RENTAL | No se borran arriendos |
+| -20304 | TRG_BLOQUEA_BORRADO_RENTAL | Los arriendos no se borran |
 
-Por ejemplo, SP_MEDALLA_CLIENTE convierte el NO_DATA_FOUND técnico en un error de negocio legible:
+SP_MEDALLA_CLIENTE, por ejemplo, convierte el NO_DATA_FOUND técnico en un error que se entiende:
 
 {codigo(sp_med_exc)}
 
-## E.5 Criterio: cuándo usar cada una y dónde capturarla
+## E.5 Cuándo usar cada una y dónde capturarla
 
--   **Predefinida** cuando el error lo detecta el motor y corresponde a una condición técnica de la operación.
--   **Definida por el usuario** cuando la sentencia funciona sin error técnico pero el resultado viola una regla del negocio que Oracle no conoce. Se declara con EXCEPTION y se lanza con RAISE.
--   **RAISE_APPLICATION_ERROR** cuando esa regla debe detener la operación y avisar a otro programa o al usuario, con un código y un mensaje que se puedan capturar.
--   **Dónde se captura.** Si el problema afecta a una fila o a una tienda, se maneja en un BEGIN ... EXCEPTION anidado para que el recorrido siga; si es inesperado y compromete todo el bloque, se deja subir hasta el WHEN OTHERS final, que cierra los cursores e informa el error.
--   **Integridad de los datos.** Ningún procedimiento ni trigger hace COMMIT ni ROLLBACK. El que escribe abre un SAVEPOINT; si falla, vuelve a él y relanza el error con RAISE, y la transacción la cierra quien llamó. Así un error a mitad del proceso mensual no deja medallas a medio guardar:
+Usamos una predefinida cuando el motor detecta el problema y es algo técnico de la operación. Una definida por el usuario, cuando la sentencia funciona pero el resultado rompe una regla que Oracle no conoce; se declara con EXCEPTION y se lanza con RAISE. Y RAISE_APPLICATION_ERROR cuando esa regla tiene que detener la operación y avisarle a otro programa o al usuario con un código que se pueda capturar.
+
+Dónde capturarla depende del alcance. Si el problema afecta a una fila o a una tienda, lo manejamos en un BEGIN ... EXCEPTION anidado para que el recorrido siga. Si es inesperado y compromete todo el bloque, lo dejamos subir hasta el WHEN OTHERS final, que cierra los cursores e informa el error.
+
+Para no dejar datos a medias, ningún procedimiento ni trigger hace COMMIT ni ROLLBACK. El que escribe abre un SAVEPOINT; si algo falla, vuelve a él y relanza el error con RAISE, y la transacción la cierra quien lo llamó. Así un error a mitad del proceso mensual no deja la mitad de las medallas guardadas:
 
 {codigo(savepoint)}
 """
@@ -389,51 +385,49 @@ def punto_f():
 
 ## F.1 Qué implementamos y para qué
 
-La segunda etapa convierte los hallazgos en 22 objetos que viven dentro de la base, sin modificar la estructura original de Sakila. Elegimos el tipo de cada objeto según el rol que cumple, no por cubrir una lista:
+La segunda etapa convierte los hallazgos en 22 objetos que viven dentro de la base, sin modificar la estructura original de Sakila. Para cada uno elegimos el tipo según lo que tenía que hacer:
 
-| **Tipo** | **Cantidad** | **Rol en la solución** | **Por qué ese tipo** |
+| **Tipo** | **Cantidad** | **Qué hace en la solución** | **Por qué ese tipo** |
 |---|---|---|---|
-| Funciones | 6 sueltas, 2 públicas en packages y 3 privadas | Calculan: fecha de corte, porcentaje en plazo, si un cliente puede arrendar, multa con tope, rentabilidad de una copia, capital en riesgo, medalla y límite de copias | Devuelven un valor y se usan dentro de un SELECT, de otros programas y de los triggers |
-| Procedimientos | 2 sueltos, 7 públicos en packages y 3 privados | Procesan en masa y escriben: la medalla de los 599 clientes con un MERGE, los reportes, la simulación del plazo y los procesos mensuales | Modifican datos o imprimen reportes; no tiene sentido usarlos dentro de un SELECT |
-| Packages | 2 | Ordenan cada responsabilidad del negocio con una parte pública y otra privada | Ocultan los umbrales y las bandas, y permiten cambiar el body sin invalidar a quien los usa |
-| Triggers | 6 (3 de fila y 3 de sentencia) | Aplican las reglas solos, en el momento del pago, del arriendo, de la devolución o del borrado | La regla se cumple venga de donde venga la operación |
-| Tablas y secuencias | 2 y 2 | Guardan la medalla de cada cliente y la auditoría; numeran la auditoría y los pagos nuevos | Sin tocar las tablas de Sakila |
+| Funciones | 6 sueltas, 2 públicas en packages y 3 privadas | Calculan: fecha de corte, porcentaje a tiempo, si un cliente puede arrendar, multa con tope, rentabilidad de una copia, capital en riesgo, medalla y límite de copias | Devuelven un valor y se pueden usar dentro de un SELECT, de otros programas y de los triggers |
+| Procedimientos | 2 sueltos, 7 públicos en packages y 3 privados | Procesan en masa y escriben: la medalla de los 599 clientes con un MERGE, los reportes, la simulación del plazo y los procesos del mes | Modifican datos o imprimen reportes, así que no tiene sentido usarlos en un SELECT |
+| Packages | 2 | Agrupan cada área del negocio con una parte pública y otra privada | Esconden los umbrales y las bandas, y el body se puede cambiar sin invalidar a quien los usa |
+| Triggers | 6 (3 de fila y 3 de sentencia) | Aplican las reglas solos en el momento del pago, del arriendo, de la devolución o del borrado | La regla se cumple venga de donde venga la operación |
+| Tablas y secuencias | 2 y 2 | Guardan la medalla de cada cliente y la auditoría, y numeran la auditoría y los pagos nuevos | Sin tocar las tablas de Sakila |
 
-## F.2 Cómo se integran: tres flujos del negocio
+## F.2 Cómo se conectan: tres situaciones del negocio
 
-Los objetos no están sueltos: se llaman entre sí, de modo que cada regla queda escrita una sola vez y se aplica en el momento justo.
+Los objetos se llaman entre sí, de modo que cada regla está escrita una sola vez y se aplica cuando corresponde.
 
-**1. Un arriendo en el mesón.** El INSERT en RENTAL dispara TRG_VALIDA_ARRIENDO, que no repite la regla: le pregunta a FN_PUEDE_ARRENDAR. La función revisa si el cliente está activo, si tiene copias vencidas a la fecha de FN_FECHA_CORTE y si está bajo el límite de su medalla, que obtiene de SP_MEDALLA_CLIENTE y de FN_LIMITE_ARRIENDOS del package. Si la respuesta no es SI, el trigger rechaza el arriendo con el error -20303 y el motivo. TRG_AUDITA_RENTAL deja la línea de auditoría.
+**Un arriendo en el mesón.** El INSERT en RENTAL dispara TRG_VALIDA_ARRIENDO. El trigger no repite la regla: le pregunta a FN_PUEDE_ARRENDAR, que revisa si el cliente está activo, si tiene copias vencidas a la fecha de FN_FECHA_CORTE y si está bajo el límite de su medalla, que saca de SP_MEDALLA_CLIENTE y de FN_LIMITE_ARRIENDOS del package. Si la respuesta no es SI, el trigger rechaza el arriendo con el error -20303 y el motivo. TRG_AUDITA_RENTAL deja anotada la operación.
 
-**2. Una devolución.** El UPDATE de RETURN_DATE dispara TRG_TOPE_MULTA_DEVOLUCION, que llama a FN_MULTA_CON_TOPE y, si hay multa, inserta el pago con SEQ_PAYMENT_ID. Ese INSERT dispara a su vez TRG_VALIDA_PAGO_RENTAL, que confirma que el pago trae su arriendo, y TRG_AUDITA_PAYMENT. Un solo UPDATE pone en marcha cuatro triggers y ninguno repite la lógica de otro.
+**Una devolución.** El UPDATE de RETURN_DATE dispara TRG_TOPE_MULTA_DEVOLUCION, que llama a FN_MULTA_CON_TOPE y, si hay multa, inserta el pago con SEQ_PAYMENT_ID. Ese INSERT dispara a su vez TRG_VALIDA_PAGO_RENTAL, que revisa que el pago traiga su arriendo, y TRG_AUDITA_PAYMENT. Con un solo UPDATE corren cuatro triggers, y ninguno repite lo que hace otro.
 
-**3. El cierre del mes y la gerencia.** PKG_RESPONSABILIDAD_CLIENTE.PR_PROCESO_MENSUAL llama a SP_ACTUALIZA_MEDALLAS, que calcula con FN_MEDALLA y FN_PORCENTAJE_EN_PLAZO la medalla de los 599 clientes y la guarda en CLIENTE_MEDALLA con un solo MERGE. PKG_COBRANZA_INVENTARIO entrega a la gerencia financiera las copias fuera por banda de atraso, la rentabilidad del inventario y la simulación del plazo, usando FN_MULTA_CON_TOPE, FN_RENTABILIDAD_COPIA y FN_CAPITAL_EN_RIESGO.
+**El cierre del mes.** PKG_RESPONSABILIDAD_CLIENTE.PR_PROCESO_MENSUAL llama a SP_ACTUALIZA_MEDALLAS, que calcula con FN_MEDALLA y FN_PORCENTAJE_EN_PLAZO la medalla de los 599 clientes y la guarda en CLIENTE_MEDALLA con un MERGE. PKG_COBRANZA_INVENTARIO le entrega a la gerencia financiera las copias fuera por banda de atraso, la rentabilidad del inventario y la simulación del plazo, con FN_MULTA_CON_TOPE, FN_RENTABILIDAD_COPIA y FN_CAPITAL_EN_RIESGO.
 
 ![]({IMG_EP2}image6.png){{width=6in}}
 
-*Figura #. Qué dispara cada evento y qué llama cada trigger.*
+*Figura #. Qué dispara cada evento y a quién llama cada trigger.*
 
 ![]({IMG_EP2}image7.png){{width=6in}}
 
-*Figura #. Qué funciones y procedimientos orquesta cada package.*
+*Figura #. Qué funciones y procedimientos usa cada package.*
 
 *Tabla #. Relación entre los packages y los procedimientos y funciones sueltos.*
 
 {rel}
-## F.3 Evaluación: lo que gana la solución
+## F.3 Lo que gana la solución
 
--   **Las reglas viven en la base.** Ya no dependen de que alguien ejecute un bloque o recuerde una validación: da lo mismo si la operación viene de SQL Developer, de un script o de otra aplicación.
--   **Cada regla en un solo lugar.** El tope de la multa está solo en FN_MULTA_CON_TOPE y lo usan el package de cobranza y el trigger de devolución; quién puede arrendar está solo en FN_PUEDE_ARRENDAR y lo usan el mesón, el reporte por tienda y el trigger de arriendo.
--   **Cifras para decidir.** La gerencia ve cuánto le cuesta cada política: alargar el plazo en 3 días baja los atrasos de 45,8% a 14,0%, pero deja de cobrar 16.410 USD de multas.
--   **Integridad transaccional.** Ningún objeto hace COMMIT; el que escribe usa SAVEPOINT y RAISE, y la transacción la cierra quien llama.
--   **Instalación verificable.** El script consolidado instala los 22 objetos en 31 segundos sobre un esquema recién creado, sin errores de compilación, y comprueba las 33 cifras (punto K.1).
+Las reglas ya no dependen de que alguien corra un bloque o se acuerde de validar: viven en la base y se cumplen igual si la operación viene de SQL Developer, de un script o de otra aplicación. Además cada regla está en un solo lugar. El tope de la multa existe solo en FN_MULTA_CON_TOPE, y lo usan el package de cobranza y el trigger de devolución; quién puede arrendar se decide solo en FN_PUEDE_ARRENDAR, que usan el mesón, el reporte por tienda y el trigger de arriendo.
 
-## F.4 Evaluación: lo que asume y sus límites
+La gerencia, por su parte, puede ver cuánto cuesta cada política antes de aplicarla: alargar el plazo en 3 días baja los atrasos de 45,8% a 14,0%, pero deja de cobrar 16.410 USD en multas. Y la instalación se puede comprobar: el script consolidado instala los 22 objetos en 31 segundos sobre un esquema recién creado, sin errores de compilación, y revisa las 33 cifras (punto K.1).
 
--   **Rendimiento.** La primera versión del proceso mensual tardaba **2 minutos y 41 segundos**, porque cada llamada recalculaba las tasas de los 16.044 arriendos. Al guardar ese cálculo en la caché de resultados de Oracle (RESULT_CACHE) bajó a **unos 2 segundos**. Además, el script recolecta las estadísticas del esquema, que la instalación de Sakila no calcula.
--   **Tabla mutante.** Un INSERT ... SELECT sobre RENTAL hace que TRG_VALIDA_ARRIENDO llame a FN_PUEDE_ARRENDAR, que lee RENTAL mientras se modifica, y Oracle responde ORA-04091. Por eso los arriendos se registran de a uno, como en el mesón. La mejora es un trigger compuesto.
--   **Lógica escondida.** Quien escribe un UPDATE no ve los cuatro triggers que corren detrás. Lo compensamos con cabeceras de comentario en cada objeto y con la auditoría.
--   **Auditoría de sentencia.** Registra quién hizo cada orden y cuándo, pero no qué filas cambiaron ni sus valores anteriores.
--   **Umbrales calibrados con 2005-2006.** Los cortes de medalla, los límites de copias y las bandas de atraso son decisiones de política que hay que revisar con datos nuevos; por eso quedaron privados en los packages, donde se cambian sin tocar a quien los usa.
+## F.4 Lo que asume y sus límites
+
+El rendimiento nos obligó a corregir. La primera versión del proceso mensual tardaba **2 minutos y 41 segundos**, porque cada llamada recalculaba las tasas de los 16.044 arriendos. Al guardar ese cálculo en la caché de resultados de Oracle (RESULT_CACHE) bajó a **unos 2 segundos**. El script también recolecta las estadísticas del esquema, que la instalación de Sakila no calcula.
+
+Hay una limitación conocida con la tabla mutante. Un INSERT ... SELECT sobre RENTAL hace que TRG_VALIDA_ARRIENDO llame a FN_PUEDE_ARRENDAR, que lee RENTAL mientras se modifica, y Oracle responde ORA-04091. Por eso los arriendos se registran de a uno, como en el mesón; la solución sería un trigger compuesto.
+
+Los triggers, además, trabajan escondidos: quien escribe un UPDATE no ve los cuatro que corren detrás. Lo compensamos con una cabecera de comentario en cada objeto y con la auditoría, que registra quién hizo cada orden y cuándo, aunque no qué filas cambió ni sus valores anteriores. Por último, los cortes de medalla, los límites de copias y las bandas de atraso se calibraron con datos de 2005 y 2006 y habrá que revisarlos. Por eso quedaron privados en los packages, donde se cambian sin tocar a quien los usa.
 """
     return [("NUEVO", t)]

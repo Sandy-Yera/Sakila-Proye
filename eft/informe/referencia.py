@@ -37,8 +37,9 @@ ESTILOS = [
     estilo_parrafo("FirstParagraph", "First Paragraph", "", "", basado="BodyText", siguiente="BodyText"),
     estilo_parrafo("Compact", "Compact", '<w:spacing w:before="20" w:after="20"/>', "", basado="BodyText"),
     estilo_parrafo("Heading1", "heading 1",
-                   f'<w:keepNext/><w:keepLines/><w:pageBreakBefore/><w:spacing w:before="0" w:after="240"/>'
-                   f'<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="6" w:color="{ACENTO}"/></w:pBdr><w:outlineLvl w:val="0"/>',
+                   f'<w:keepNext/><w:keepLines/><w:pageBreakBefore/>'
+                   f'<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="6" w:color="{ACENTO}"/></w:pBdr>'
+                   f'<w:spacing w:before="0" w:after="240"/><w:outlineLvl w:val="0"/>',
                    fuente("Bahnschrift") + f'<w:b/><w:bCs/><w:color w:val="{TEXTO}"/><w:sz w:val="36"/><w:szCs w:val="36"/>',
                    siguiente="BodyText"),
     estilo_parrafo("Heading2", "heading 2",
@@ -54,8 +55,8 @@ ESTILOS = [
                    fuente("Bahnschrift") + f'<w:b/><w:bCs/><w:color w:val="{GRIS}"/><w:sz w:val="21"/><w:szCs w:val="21"/>',
                    siguiente="BodyText"),
     estilo_parrafo("SourceCode", "Source Code",
-                   f'<w:shd w:val="clear" w:color="auto" w:fill="{CODIGO_FONDO}"/><w:spacing w:before="60" w:after="160" w:line="228" w:lineRule="auto"/>'
-                   '<w:ind w:left="113" w:right="113"/><w:wordWrap w:val="1"/>',
+                   f'<w:shd w:val="clear" w:color="auto" w:fill="{CODIGO_FONDO}"/><w:wordWrap w:val="1"/>'
+                   '<w:spacing w:before="60" w:after="160" w:line="228" w:lineRule="auto"/><w:ind w:left="113" w:right="113"/>',
                    fuente("Consolas") + '<w:sz w:val="16"/><w:szCs w:val="16"/>', siguiente="BodyText"),
     estilo_parrafo("ImageCaption", "Image Caption", '<w:spacing w:before="40" w:after="220"/><w:jc w:val="center"/>',
                    f'<w:i/><w:color w:val="{GRIS}"/><w:sz w:val="18"/><w:szCs w:val="18"/>', basado="BodyText"),
@@ -110,7 +111,11 @@ def main():
                      f'<w:color w:val="{TEXTO}"/><w:sz w:val="21"/><w:szCs w:val="21"/><w:lang w:val="es-CL" w:eastAsia="en-US" w:bidi="ar-SA"/>'
                      "</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after=\"120\"/></w:pPr></w:pPrDefault></w:docDefaults>",
                      estilos, flags=re.S)
-    (carpeta / "word/styles.xml").write_text(estilos, encoding="utf-8")
+    # La plantilla de pandoc trae un ">" suelto dentro de un w:rPr; lo quitamos y
+    # dejamos cada w:pPr y w:rPr en el orden del esquema
+    estilos = estilos.replace('/>>', '/>')
+    from orden_ooxml import ordenar_bytes
+    (carpeta / "word/styles.xml").write_bytes(ordenar_bytes(estilos.encode("utf-8")))
 
     # Encabezado y pie de la EP2, con el nombre de esta evaluación
     with zipfile.ZipFile(ep2) as z:

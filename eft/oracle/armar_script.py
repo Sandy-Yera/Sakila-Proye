@@ -14,19 +14,19 @@ SALIDA = RAIZ / "entregables" / "EFT" / "003D-SAKILA-EFT-G01-SCRIPT.sql"
 
 CABECERA = """/*
 ================================================================================
-003D-SAKILA-EFT-G01 · Script Oracle PL/SQL consolidado
-BDY1103 Taller de Base de Datos · Evaluación Final Transversal
+003D-SAKILA-EFT-G01: todo el código Oracle del proyecto
+BDY1103 Taller de Base de Datos, Evaluación Final Transversal
 Grupo G01: Gabriel Sandoval, Simón Inostroza y Catalina Lobos
 ================================================================================
-Requisitos:
-    Oracle Database 21c XE y el esquema SAKILA_BDY1103 instalado con los
+Antes de correrlo:
+    Oracle Database 21c XE con el esquema SAKILA_BDY1103 instalado con los
     scripts 1 a 4 del ramo.
-Cómo se ejecuta:
-    Con la conexión SAKILA_BDY1103, completo y de una sola vez (F5). Parte
-    borrando sus propios objetos, así que se puede correr varias veces.
-    Toda demostración que modifica datos termina en ROLLBACK.
+Cómo correrlo:
+    Con la conexión SAKILA_BDY1103, completo y de una vez (F5). Al empezar borra
+    los objetos que crea, así que se puede repetir las veces que haga falta.
+    Las pruebas que cambian datos terminan en ROLLBACK.
 
-Índice (entre corchetes, el punto del informe donde se explica)
+Contenido (entre corchetes, dónde se explica en el informe)
      1. Limpieza de objetos propios y estadísticas del esquema
      2. Tablas y secuencias nuevas ........................... [G, H, I]
      3. FN_FECHA_CORTE ........................................ [G]
@@ -48,7 +48,7 @@ SET SQLBLANKLINES ON
 SET LINESIZE 200
 SET PAGESIZE 200
 
-PROMPT 003D-SAKILA-EFT-G01, script Oracle consolidado del grupo G01
+PROMPT 003D-SAKILA-EFT-G01: código Oracle del grupo G01
 """
 
 

@@ -117,7 +117,7 @@ def punto_g():
 
 ## G.1 Qué hace cada uno
 
-Cada objeto nace de un hallazgo en los datos. Las funciones calculan un valor que se usa dentro de un SELECT, de otros programas y de los triggers; los procedimientos procesan en masa o entregan un resultado por parámetros OUT. Ninguno hace COMMIT: la transacción la cierra quien los llama. Cada ficha muestra el problema y el dato que lo motivan, sus parámetros, su código completo con la cabecera de comentario, y por qué elegimos ese tipo de objeto. Sus pruebas y salidas están en el punto K.3.
+Cada objeto responde a un hallazgo en los datos. Las funciones calculan un valor que se usa en un SELECT, en otros programas y en los triggers; los procedimientos procesan en masa o entregan un resultado por parámetros OUT. Ninguno hace COMMIT, porque la transacción la cierra quien los llama. En cada ficha va el problema y el dato que lo motivan, los parámetros, el código completo con su cabecera de comentario y por qué elegimos ese tipo de objeto. Las pruebas y sus salidas están en el punto K.3.
 
 *Tabla #. Procedimientos y funciones sueltos.*
 
@@ -150,7 +150,7 @@ def punto_h():
 
 {ajustar(intro.replace("La Figura B.2 del Anexo B muestra cómo se llaman.", "La segunda figura del punto F.2 muestra cómo se llaman."))}
 
-Los dos packages tienen la estructura que pide un package bien construido: una **especificación** con los miembros públicos, que es el contrato con quien lo usa, y un **body** con la implementación y con miembros privados que no aparecen en la especificación. Un programa externo que intenta llamar a un miembro privado recibe PLS-00302 al compilar (punto K.4).
+Los dos packages tienen una **especificación** con los miembros públicos, que es lo único que ve quien los usa, y un **body** con la implementación y con miembros privados que no aparecen en la especificación. Si un programa de afuera intenta llamar a un miembro privado, Oracle lo rechaza al compilar con PLS-00302 (punto K.4).
 """]
     for n, (sec, nombre) in enumerate([("3.5.1", "PKG_RESPONSABILIDAD_CLIENTE"), ("3.5.2", "PKG_COBRANZA_INVENTARIO")], start=2):
         ficha = EP2.seccion(sec)
@@ -215,7 +215,7 @@ def punto_i():
 
 ## I.2 Triggers de fila y de sentencia
 
-Un trigger es BEFORE o AFTER según si corre antes de que la fila se guarde, y puede detener la operación, o cuando ya se guardó, y sirve para reaccionar a lo ocurrido. Es **de fila** si lleva FOR EACH ROW y corre una vez por cada fila afectada, leyendo sus valores con :NEW y :OLD, o **de sentencia** si corre una sola vez por orden, aunque la orden cambie miles de filas o ninguna. El proyecto usa los dos niveles, cada uno donde corresponde a la regla:
+Un trigger BEFORE corre antes de que la fila se guarde, así que puede detener la operación; uno AFTER corre cuando ya se guardó y sirve para reaccionar a lo que pasó. Un trigger **de fila** lleva FOR EACH ROW, corre una vez por cada fila afectada y lee sus valores con :NEW y :OLD. Uno **de sentencia** corre una sola vez por orden, aunque la orden cambie miles de filas o ninguna. Usamos los dos niveles, según lo que pide cada regla:
 
 *Tabla #. Momento y nivel de cada trigger.*
 
@@ -243,27 +243,24 @@ Un trigger es BEFORE o AFTER según si corre antes de que la fila se guarde, y p
 def punto_j():
     t = """# J. Reutilización en otros procesos y aplicaciones
 
-Diseñamos los objetos para que sirvan más allá de las pruebas de este informe. Cuatro decisiones lo hacen posible:
+Hicimos los objetos pensando en que sirvan fuera de las pruebas de este informe. Las funciones se pueden usar dentro de un SELECT, así que cualquier consulta, reporte o aplicación pide FN_PUEDE_ARRENDAR, FN_MEDALLA o FN_MULTA_CON_TOPE como si fuera una columna más, sin copiar la regla. Los procedimientos reciben la tienda, el cliente o los días de plazo como parámetros, y la misma lógica sirve para la tienda 1, para la 2 o para una tercera.
 
--   **Funciones que se usan dentro de un SELECT.** Cualquier consulta, reporte o aplicación puede pedir FN_PUEDE_ARRENDAR, FN_MEDALLA o FN_MULTA_CON_TOPE como si fueran una columna más, sin copiar la regla.
--   **Parámetros en vez de valores fijos.** Los procedimientos reciben la tienda, el cliente o los días de plazo, así que la misma lógica sirve para la tienda 1, la 2 o una tercera.
--   **Especificaciones como contrato.** Otras aplicaciones solo conocen la parte pública de los packages. Podemos cambiar los umbrales o la forma de calcular dentro del body sin que tengan que modificarse.
--   **Ningún objeto cierra la transacción.** Como no hacen COMMIT ni ROLLBACK, se pueden combinar dentro de una transacción más grande de otro programa, que decide cuándo confirmar.
+Las otras aplicaciones solo conocen la especificación de los packages. Si cambiamos un umbral o la forma de calcular dentro del body, no tienen que modificarse. Y como ningún objeto hace COMMIT ni ROLLBACK, se pueden meter dentro de una transacción más grande de otro programa, que decide cuándo confirmar.
 
-| **Objeto** | **Otro proceso o aplicación donde se reutiliza** |
+| **Objeto** | **Otro proceso o aplicación donde sirve** |
 |---|---|
-| FN_PUEDE_ARRENDAR | Una aplicación web o de mesón la llama antes de mostrar el botón de arrendar: SELECT FN_PUEDE_ARRENDAR(:cliente) FROM DUAL. El flujo de MongoDB del punto O.3 aplica la misma regla y llega al mismo resultado para los mismos clientes. |
-| FN_MEDALLA, FN_LIMITE_ARRIENDOS y CLIENTE_MEDALLA | Un programa de fidelización o marketing filtra a los clientes ORO para ofrecerles descuentos o copias extra, leyendo la tabla que deja el proceso mensual. |
-| FN_MULTA_CON_TOPE | La caja la usa para cobrar en la devolución; la gerencia, para simular otra tarifa de multa; un aviso automático, para informar al cliente cuánto lleva acumulado. |
-| FN_PORCENTAJE_EN_PLAZO | Un tablero de indicadores por tienda o por cliente, o un informe gerencial que compare sucursales. |
+| FN_PUEDE_ARRENDAR | Una aplicación web o del mesón la consulta antes de mostrar el botón de arrendar: SELECT FN_PUEDE_ARRENDAR(:cliente) FROM DUAL. El flujo de MongoDB del punto O.5 aplica la misma regla y da el mismo resultado para los mismos clientes. |
+| FN_MEDALLA, FN_LIMITE_ARRIENDOS y CLIENTE_MEDALLA | Un programa de fidelización filtra a los clientes ORO para ofrecerles descuentos o más copias, leyendo la tabla que deja el proceso mensual. |
+| FN_MULTA_CON_TOPE | La caja la usa para cobrar al devolver, la gerencia para probar otra tarifa de multa y un aviso automático para contarle al cliente cuánto lleva acumulado. |
+| FN_PORCENTAJE_EN_PLAZO | Un tablero de indicadores por tienda o por cliente, o un informe que compare sucursales. |
 | FN_RENTABILIDAD_COPIA y PR_REPORTE_RENTABILIDAD | Compras decide qué títulos reponer o liquidar según cuánto le falta a cada copia para pagarse sola. |
 | FN_CAPITAL_EN_RIESGO y PR_REPORTE_FUGA | Contabilidad registra la provisión por copias que probablemente no vuelvan. |
-| PR_SIMULA_PLAZO | La gerencia evalúa otra política de plazos antes de aplicarla, con el costo en multas a la vista. |
-| PR_PROCESO_MENSUAL (de ambos packages) | Un job de DBMS_SCHEDULER lo ejecuta el primer día de cada mes y hace el COMMIT. |
-| FN_FECHA_CORTE | Cualquier objeto nuevo usa la misma fecha de corte; si Sakila opera en vivo, la función puede devolver SYSDATE sin cambiar a quienes la usan. |
+| PR_SIMULA_PLAZO | La gerencia prueba otra política de plazos antes de aplicarla, viendo cuánto deja de cobrar en multas. |
+| PR_PROCESO_MENSUAL (de los dos packages) | Un job de DBMS_SCHEDULER lo corre el primer día de cada mes y hace el COMMIT. |
+| FN_FECHA_CORTE | Cualquier objeto nuevo usa la misma fecha de corte. Si Sakila operara en vivo, la función podría devolver SYSDATE sin tocar a quienes la usan. |
 | Triggers y AUDITORIA_SAKILA | Protegen a todas las aplicaciones a la vez: un arriendo cargado desde otro sistema pasa por las mismas validaciones y queda auditado. |
 
-Desde otra aplicación, por ejemplo una en Java o Python conectada al esquema, se usan igual que desde SQL Developer: las funciones dentro de un SELECT y los procedimientos con CALL o dentro de un bloque BEGIN ... END. Por ejemplo, un reporte gerencial puede pedir el estado de todos los clientes de una tienda en una sola consulta:
+Desde otra aplicación, por ejemplo una en Java o Python conectada al esquema, se usan igual que desde SQL Developer: las funciones dentro de un SELECT y los procedimientos con CALL o dentro de un bloque BEGIN ... END. Un reporte gerencial, por ejemplo, puede pedir el estado de todos los clientes de una tienda en una sola consulta:
 
 ```sql
 SELECT C.CUSTOMER_ID,
@@ -314,17 +311,17 @@ def punto_k():
     s_pkg = next(b for b in bloques if "P4.1" in b)
     partes = [f"""# K. Validación: los programas funcionan y generan la información esperada
 
-Validamos en tres niveles. Primero, que el script consolidado se instale completo sobre un esquema recién creado, sin errores, y que las cifras del informe salgan de Oracle. Segundo, que los bloques anónimos de análisis entreguen la información esperada. Tercero, que cada objeto almacenado responda bien en sus casos normales, en sus casos límite y en sus errores controlados. Toda prueba que modifica datos termina en ROLLBACK, así que la base queda como estaba y las cifras siguen saliendo de los datos originales.
+Probamos tres cosas. Que el script consolidado se instale completo sobre un esquema recién creado, sin errores, y que las cifras del informe salgan de Oracle. Que los bloques anónimos entreguen lo que esperábamos. Y que cada objeto almacenado responda bien en los casos normales, en los casos límite y en los errores que controla. Las pruebas que cambian datos terminan en ROLLBACK, así que la base queda como estaba y las cifras siguen saliendo de los datos originales.
 
 ## K.1 Prueba integrada del script consolidado
 
-Sobre un esquema SAKILA_BDY1103 recién instalado con los scripts 1 a 4 del curso, ejecutamos 003D-SAKILA-EFT-G01-SCRIPT.sql completo, de una sola vez. Tardó 31 segundos. Los 22 objetos quedan en estado VALID y USER_ERRORS no devuelve filas:
+Instalamos SAKILA_BDY1103 desde cero con los scripts 1 a 4 del curso y corrimos 003D-SAKILA-EFT-G01-SCRIPT.sql completo, de una vez. Tardó 31 segundos. Los 22 objetos quedaron VALID y USER_ERRORS no devolvió filas:
 
 ![]({CAP}ORA_ESTADO_OBJETOS.png){{width=4.6in}}
 
 *Figura #. Estado de los objetos del proyecto tras ejecutar el script consolidado.*
 
-Al final, el script compara 33 cifras calculadas en Oracle con las que usa este informe. Todas salen OK:
+Al final, el script compara 33 cifras calculadas en Oracle con las que aparecen en este informe. Todas dan OK:
 
 ![]({CAP}ORA_VERIFICACION_H1_H10.png){{width=6.3in}}
 
@@ -338,13 +335,13 @@ Al final, el script compara 33 cifras calculadas en Oracle con las que usa este 
 
 *Figura #. Salida del bloque 1.*
 
-**Bloque 2. Responsabilidad de los clientes por tienda.** El loop externo entrega el resumen de cada tienda y el total: de 15.861 devoluciones, 7.269 llegaron tarde (45,8%), casi igual en ambas tiendas. 183 arriendos siguen sin devolver y 1.481 se devolvieron después del doble del plazo.
+**Bloque 2. Responsabilidad de los clientes por tienda.** El loop externo entrega el resumen de cada tienda y el total. De 15.861 devoluciones, 7.269 llegaron tarde (45,8%), casi lo mismo en las dos tiendas. Quedan 183 arriendos sin devolver, y 1.481 se devolvieron después del doble del plazo.
 
 ![]({CAP}ORA_P1_BLOQUE2_RESPONSABILIDAD.png){{width=4.8in}}
 
 *Figura #. Salida del bloque 2.*
 
-**Bloque 3. Copias fuera de tienda y riesgo de la multa sin tope.** La tienda 1 tiene 92 copias fuera, todas en plazo. La tienda 2 tiene 91, de las cuales 1 está vencida: la copia 6 de ACADEMY DINOSAUR, con 171 días de atraso, clasificada como PERDIDA. La excepción E_MULTA_SUPERA_VALOR la detecta porque su multa ya es 8,1 veces su costo. El recorrido del VARRAY entrega el reporte por banda.
+**Bloque 3. Copias fuera de tienda y riesgo de la multa sin tope.** La tienda 1 tiene 92 copias fuera, todas en plazo. La tienda 2 tiene 91 y una está vencida: la copia 6 de ACADEMY DINOSAUR, con 171 días de atraso, que cae en la banda PERDIDA. E_MULTA_SUPERA_VALOR la marca porque su multa ya es 8,1 veces su costo. Al final, el recorrido del VARRAY imprime el reporte por banda.
 
 ![]({CAP}ORA_P1_BLOQUE3_COPIAS_FUERA.png){{width=5.4in}}
 
@@ -387,9 +384,9 @@ Al final, el script compara 33 cifras calculadas en Oracle con las que usa este 
         EP2.seccion("3.5.2"), s_pkg.strip(),
         [(f"SIMON_04_PKG_COBRANZA_INVENTARIO_EVIDENCIA{s}.jpg", f"Prueba de PKG_COBRANZA_INVENTARIO ({i} de 6).")
          for i, s in enumerate(["", "_2", "_3", "_4", "_5", "_6"], start=1)],
-        nota="En el script consolidado la prueba P4.7 ejecuta la llamada al miembro privado con EXECUTE IMMEDIATE y captura el error, para que el script termine sin errores sin capturar. El resultado es el mismo de la captura: PLS-00302, el componente FN_CLASIFICA_BANDA debe ser declarado."))
+        nota="En el script consolidado, la prueba P4.7 hace la llamada al miembro privado con EXECUTE IMMEDIATE y captura el error, para que el script termine limpio. El resultado es el mismo de la captura: PLS-00302, el componente FN_CLASIFICA_BANDA debe ser declarado."))
 
-    partes.append("## K.5 Triggers\n\nCada prueba muestra el estado antes de la operación, ejecuta la operación que dispara el trigger y muestra el resultado.\n")
+    partes.append("## K.5 Triggers\n\nEn cada prueba se ve el estado antes, la operación que dispara el trigger y lo que quedó después.\n")
     for i, (sec, titulo, dem, evid) in enumerate([
         ("4.4.1", "TRG_VALIDA_PAGO_RENTAL", "C1 TRG_VALIDA_PAGO_RENTAL", [("CATALINA_01_TRG_VALIDA_PAGO_RENTAL_EVIDENCIA.jpg", "Prueba de TRG_VALIDA_PAGO_RENTAL: el pago sin arriendo se rechaza y el pago con arriendo se guarda.")]),
         ("4.4.2", "TRG_TOPE_MULTA_DEVOLUCION", "C2 TRG_TOPE_MULTA_DEVOLUCION", [("CATALINA_05_TRG_TOPE_MULTA_DEVOLUCION_EVIDENCIA.jpg", "Prueba de TRG_TOPE_MULTA_DEVOLUCION: 171 días de atraso cobran 20,99 USD.")]),

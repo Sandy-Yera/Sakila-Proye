@@ -136,6 +136,23 @@ Esta guía es para estudiar, no se entrega. La nota de la presentación es indiv
 """
 
 
+def limpiar_metadatos(docx: Path):
+    """Propiedades del documento con el título y los autores del grupo."""
+    import re
+    import zipfile
+    autores = "Gabriel Sandoval, Simón Inostroza, Catalina Lobos"
+    with zipfile.ZipFile(docx) as z:
+        partes = {n: z.read(n) for n in z.namelist()}
+    core = partes["docProps/core.xml"].decode("utf-8")
+    core = re.sub(r"<dc:title>.*?</dc:title>|<dc:title/>", "<dc:title>Guía de defensa</dc:title>", core)
+    core = re.sub(r"<dc:creator>.*?</dc:creator>|<dc:creator/>", f"<dc:creator>{autores}</dc:creator>", core)
+    core = re.sub(r"<cp:keywords>.*?</cp:keywords>|<cp:keywords/>", "", core)
+    partes["docProps/core.xml"] = core.encode("utf-8")
+    with zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as z:
+        for n, d in partes.items():
+            z.writestr(n, d)
+
+
 def main():
     ref, salida = sys.argv[1], sys.argv[2]
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
@@ -143,6 +160,7 @@ def main():
         md = f.name
     subprocess.run(["pandoc", md, "-o", salida, f"--reference-doc={ref}"], check=True)
     Path(md).unlink()
+    limpiar_metadatos(Path(salida))
     print("guía lista:", salida)
 
 

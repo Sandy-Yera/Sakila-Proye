@@ -24,6 +24,7 @@ TRABAJO = Path("/tmp/claude-0/s/348288290228/scratchpad/inf")
 REFERENCIA = TRABAJO / "referencia.docx"
 SOFFICE = "/root/.claude/skills/synced/a9d280d0-0586-4e25-abb4-d3db5d9aa919_80d45461-5a53-4f88-87e9-df3c143dece5/docx/scripts/office/soffice.py"
 
+AUTORES = "Gabriel Sandoval, Simón Inostroza, Catalina Lobos"
 CAPTION = re.compile(r"^\*(Figura|Tabla) ([0-9]+|[A-Z]\.[0-9]+|#)\. ")
 REFERENCIA_NUM = re.compile(r"\b(Figura|Tabla|figura|tabla)(s?) ([0-9]+|[A-Z]\.[0-9]+)\b")
 
@@ -128,7 +129,8 @@ def run(texto, fuente="Bahnschrift", tam=22, color="1E2A32", negrita=False, curs
 
 
 def parrafo(contenido, antes=0, despues=0, extra=""):
-    return f'<w:p><w:pPr><w:spacing w:before="{antes}" w:after="{despues}"/>{extra}</w:pPr>{contenido}</w:p>'
+    # extra (bordes) va antes de spacing: el esquema fija el orden dentro de w:pPr
+    return f'<w:p><w:pPr>{extra}<w:spacing w:before="{antes}" w:after="{despues}"/></w:pPr>{contenido}</w:p>'
 
 
 def portada_xml():
@@ -212,6 +214,8 @@ def anchos_tabla(m):
             a = next(k)
             if "<w:tcW" in c:
                 return re.sub(r"<w:tcW [^>]*/>", f'<w:tcW w:w="{a}" w:type="dxa"/>', c, count=1)
+            if re.search(r"<w:tcPr\s*/>", c):
+                return re.sub(r"<w:tcPr\s*/>", f'<w:tcPr><w:tcW w:w="{a}" w:type="dxa"/></w:tcPr>', c, count=1)
             if "<w:cnfStyle" in c:
                 return re.sub(r"(<w:cnfStyle[^>]*/>)", rf'\1<w:tcW w:w="{a}" w:type="dxa"/>', c, count=1)
             if "<w:tcPr>" in c:
@@ -230,6 +234,45 @@ def anchos_tabla(m):
                 break
         tabla = tabla.replace(pr, nuevo, 1)
     return tabla
+
+
+ORDEN_AJUSTES = """writeProtection view zoom removePersonalInformation removeDateAndTime doNotDisplayPageBoundaries
+displayBackgroundShape printPostScriptOverText printFractionalCharacterWidth printFormsData embedTrueTypeFonts
+embedSystemFonts saveSubsetFonts saveFormsData mirrorMargins alignBordersAndEdges bordersDoNotSurroundHeader
+bordersDoNotSurroundFooter gutterAtTop hideSpellingErrors hideGrammaticalErrors activeWritingStyle proofState
+formsDesign attachedTemplate linkStyles stylePaneFormatFilter stylePaneSortMethod documentType mailMerge
+revisionView trackRevisions doNotTrackMoves doNotTrackFormatting documentProtection autoFormatOverride
+styleLockTheme styleLockQFSet defaultTabStop autoHyphenation consecutiveHyphenLimit hyphenationZone
+doNotHyphenateCaps showEnvelope summaryLength clickAndTypeStyle defaultTableStyle evenAndOddHeaders
+bookFoldRevPrinting bookFoldPrinting bookFoldPrintingSheets drawingGridHorizontalSpacing drawingGridVerticalSpacing
+displayHorizontalDrawingGridEvery displayVerticalDrawingGridEvery doNotUseMarginsForDrawingGridOrigin
+drawingGridHorizontalOrigin drawingGridVerticalOrigin doNotShadeFormData noPunctuationKerning
+characterSpacingControl printTwoOnOne strictFirstAndLastChars noLineBreaksAfter noLineBreaksBefore
+savePreviewPicture doNotValidateAgainstSchema saveInvalidXml ignoreMixedContent alwaysShowPlaceholderText
+doNotDemarcateInvalidXml saveXmlDataOnly useXSLTWhenSaving saveThroughXslt showXMLTags alwaysMergeEmptyNamespace
+updateFields hdrShapeDefaults footnotePr endnotePr compat docVars rsids mathPr attachedSchema themeFontLang
+clrSchemeMapping doNotIncludeSubdocsInStats doNotAutoCompressPictures forceUpgrade captions readModeInkLockDown
+smartTagType schemaLibrary shapeDefaults doNotEmbedSmartTags decimalSymbol listSeparator""".split()
+
+
+def ordenar_ajustes(ruta: Path):
+    """Agrega updateFields (Word actualiza el índice al abrir) y deja los hijos de
+    w:settings en el orden que fija el esquema."""
+    from lxml import etree
+    W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    arbol = etree.parse(str(ruta))
+    raiz = arbol.getroot()
+    if raiz.find(f"{{{W}}}updateFields") is None:
+        uf = etree.SubElement(raiz, f"{{{W}}}updateFields")
+        uf.set(f"{{{W}}}val", "true")
+    hijos = list(raiz)
+    pos = {n: i for i, n in enumerate(ORDEN_AJUSTES)}
+    hijos.sort(key=lambda e: pos.get(etree.QName(e).localname, len(pos)))
+    for e in hijos:
+        raiz.remove(e)
+    for e in hijos:
+        raiz.append(e)
+    arbol.write(str(ruta), xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
 def postprocesar(docx: Path, entradas, paginas):
@@ -252,8 +295,12 @@ def postprocesar(docx: Path, entradas, paginas):
         p = m.group(0)
         texto = "".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", p))
         if "<w:drawing>" in p and not texto.strip():
-            p = p.replace("<w:pPr>", '<w:pPr><w:keepNext/><w:jc w:val="center"/>', 1) if "<w:pPr>" in p else \
-                p.replace("<w:p>", '<w:p><w:pPr><w:keepNext/><w:jc w:val="center"/></w:pPr>', 1)
+            estilo = re.search(r'<w:pStyle [^>]*/>', p)
+            ppr = "<w:pPr>" + (estilo.group(0) if estilo else "") + '<w:keepNext/><w:jc w:val="center"/></w:pPr>'
+            if re.search(r"<w:pPr>.*?</w:pPr>", p, flags=re.S):
+                p = re.sub(r"<w:pPr>.*?</w:pPr>", ppr, p, count=1, flags=re.S)
+            else:
+                p = p.replace("<w:p>", "<w:p>" + ppr, 1)
         elif re.match(r"Figura \d+\. ", texto):
             p = re.sub(r'<w:pStyle w:val="[^"]+"/>', '<w:pStyle w:val="ImageCaption"/>', p, count=1)
         elif re.match(r"Tabla \d+\. ", texto):
@@ -274,22 +321,54 @@ def postprocesar(docx: Path, entradas, paginas):
 
     doc = re.sub(r"<w:tblPr>.*?</w:tblPr>", ordenar_tblpr, doc, flags=re.S)
 
+    # Texto alternativo de cada imagen: el pie de figura que la sigue. Pandoc deja
+    # ahí la ruta del archivo, que no debe quedar en el documento.
+    parrafos = re.findall(r"<w:p>(?:(?!<w:p>).)*?</w:p>|<w:p [^>]*>(?:(?!<w:p[ >]).)*?</w:p>", doc, flags=re.S)
+    for k, p in enumerate(parrafos):
+        if "<w:drawing>" not in p:
+            continue
+        pie = ""
+        if k + 1 < len(parrafos):
+            siguiente = "".join(re.findall(r"<w:t[^>]*>([^<]*)</w:t>", parrafos[k + 1]))
+            if re.match(r"Figura \d+\. ", siguiente):
+                pie = re.sub(r"^Figura \d+\. ", "", siguiente).strip()
+        nuevo = re.sub(r'descr="[^"]*"', f'descr="{esc(pie)}"', p)
+        nuevo = re.sub(r'(<pic:cNvPr [^>]*name=")[^"]*(")', r"\g<1>Figura\g<2>", nuevo)
+        doc = doc.replace(p, nuevo, 1)
+    assert "/tmp/" not in doc and "/home/" not in doc, "quedó una ruta interna en el documento"
+
     sect = ('<w:sectPr><w:headerReference w:type="default" r:id="rId9"/><w:footerReference w:type="default" r:id="rId10"/>'
             '<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" '
-            'w:header="708" w:footer="708" w:gutter="0"/><w:pgNumType w:start="1"/><w:titlePg/><w:cols w:space="720"/></w:sectPr>')
+            'w:header="708" w:footer="708" w:gutter="0"/><w:pgNumType w:start="1"/><w:cols w:space="720"/><w:titlePg/></w:sectPr>')
     rels = (tmp / "word/_rels/document.xml.rels").read_text(encoding="utf-8")
     id_cab = re.search(r'Id="(rId\d+)" Target="header1.xml"', rels).group(1)
     id_pie = re.search(r'Id="(rId\d+)" Target="footer1.xml"', rels).group(1)
     sect = sect.replace('r:id="rId9"', f'r:id="{id_cab}"').replace('r:id="rId10"', f'r:id="{id_pie}"')
-    doc = re.sub(r"<w:sectPr.*?</w:sectPr>", "", doc, flags=re.S)
+    doc = re.sub(r"<w:sectPr\s*/>|<w:sectPr.*?</w:sectPr>", "", doc, flags=re.S)
     doc = doc.replace("</w:body>", sect + "</w:body>")
-    (tmp / "word/document.xml").write_text(doc, encoding="utf-8")
+    from orden_ooxml import ordenar_bytes
+    (tmp / "word/document.xml").write_bytes(ordenar_bytes(doc.encode("utf-8")))
 
-    ajustes = (tmp / "word/settings.xml").read_text(encoding="utf-8")
-    if "updateFields" not in ajustes:
-        # Va antes de footnotePr en el orden del esquema; así Word actualiza el índice al abrir
-        ajustes = ajustes.replace("<w:footnotePr", '<w:updateFields w:val="true"/><w:footnotePr', 1)
-    (tmp / "word/settings.xml").write_text(ajustes, encoding="utf-8")
+    ordenar_ajustes(tmp / "word/settings.xml")
+
+    # Los nsid de las listas deben tener 8 dígitos hexadecimales
+    numeracion = tmp / "word/numbering.xml"
+    if numeracion.exists():
+        num = numeracion.read_text(encoding="utf-8")
+        num = re.sub(r'(<w:nsid w:val=")([0-9A-Fa-f]{1,7})(")', lambda m: m.group(1) + m.group(2).zfill(8) + m.group(3), num)
+        numeracion.write_text(num, encoding="utf-8")
+
+    # Propiedades del documento: título y autores del grupo, sin rastros de herramientas
+    nucleo = (tmp / "docProps/core.xml").read_text(encoding="utf-8")
+    nucleo = re.sub(r"<dc:title>.*?</dc:title>|<dc:title/>", "<dc:title>Sakila: control con PL/SQL y migración a MongoDB</dc:title>", nucleo)
+    nucleo = re.sub(r"<dc:creator>.*?</dc:creator>|<dc:creator/>", f"<dc:creator>{AUTORES}</dc:creator>", nucleo)
+    if "lastModifiedBy" not in nucleo:
+        nucleo = nucleo.replace("</cp:coreProperties>", f"<cp:lastModifiedBy>{AUTORES}</cp:lastModifiedBy></cp:coreProperties>")
+    nucleo = re.sub(r"<cp:keywords>.*?</cp:keywords>|<cp:keywords/>", "", nucleo)
+    (tmp / "docProps/core.xml").write_text(nucleo, encoding="utf-8")
+    app = (tmp / "docProps/app.xml").read_text(encoding="utf-8")
+    app = re.sub(r"<TotalTime>\d+</TotalTime>", "<TotalTime>0</TotalTime>", app)
+    (tmp / "docProps/app.xml").write_text(app, encoding="utf-8")
 
     # Pandoc declara cada imagen con un Override; agregamos también el Default por extensión
     tipos = (tmp / "[Content_Types].xml").read_text(encoding="utf-8")

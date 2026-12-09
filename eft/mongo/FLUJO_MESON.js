@@ -1,8 +1,8 @@
 // =====================================================================
 // PARTE 5. Flujo de negocio completo: un arriendo en el mesón de la tienda 1
 // =====================================================================
-// Simula lo que hace el encargado del mesón cuando llega un cliente, usando
-// las 4 operaciones CRUD sobre el modelo final de 7 colecciones:
+// Lo que hace el encargado del mesón cuando llega un cliente, de principio a
+// fin, con las 4 operaciones CRUD sobre el modelo final de 7 colecciones:
 //   PASO 0  READ    fecha de corte del dataset         (Oracle: FN_FECHA_CORTE)
 //   PASO 1  READ    buscar al cliente                  (Oracle: SELECT ... FROM CUSTOMER)
 //   PASO 2  READ    ¿puede arrendar?                   (Oracle: FN_PUEDE_ARRENDAR)
@@ -14,8 +14,8 @@
 //   PASO 7  DELETE  borrado protegido y anulación      (Oracle: TRG_BLOQUEA_BORRADO_RENTAL)
 //   PASO 8  READ    la base queda como estaba
 //
-// Requisito: haber corrido las PARTES 1 a 4 (modelo final de 7 colecciones).
-// Se puede correr las veces que se quiera: el PASO 7 deja la base como estaba.
+// Antes hay que correr las PARTES 1 a 4, que dejan el modelo final.
+// Se puede repetir sin problema: el PASO 7 deja la base como estaba.
 // =====================================================================
 db = db.getSiblingDB('sakila');
 
@@ -31,8 +31,8 @@ db.customer.updateOne({ customerId: CLIENTE }, { $pull: { rentals: { rentalId: {
 
 
 // ---------------------------------------------------------------------
-// PASO 0. READ: fecha de corte = último arriendo registrado
-// Igual que FN_FECHA_CORTE: no se escribe a mano, se lee de los datos.
+// PASO 0. READ: la fecha de corte es el último arriendo registrado.
+// Igual que FN_FECHA_CORTE, la leemos de los datos en vez de escribirla.
 // ---------------------------------------------------------------------
 titulo('PASO 0. READ: fecha de corte');
 const corte = db.customer.aggregate([
@@ -43,10 +43,9 @@ print('Fecha de corte: ' + corte.toISOString());
 
 
 // ---------------------------------------------------------------------
-// PASO 1. READ: el encargado busca al cliente por su apellido
-// find con proyección: solo los campos que el mesón necesita ver, y el
-// número de arriendos calculado con $size sobre el arreglo embebido.
-// Usa el índice { storeId: 1, active: 1 }.
+// PASO 1. READ: el encargado busca al cliente por su apellido.
+// La proyección deja solo lo que se ve en el mesón y cuenta los arriendos con
+// $size sobre el arreglo embebido. Usa el índice { storeId: 1, active: 1 }.
 // ---------------------------------------------------------------------
 titulo('PASO 1. READ: buscar al cliente');
 printjson(db.customer.find(
@@ -57,11 +56,11 @@ printjson(db.customer.find(
 
 
 // ---------------------------------------------------------------------
-// PASO 2. READ: ¿puede arrendar? (equivale a FN_PUEDE_ARRENDAR)
-// Regla: un cliente inactivo no arrienda; uno con una copia vencida en casa,
-// tampoco. Las copias sin devolver están embebidas en el cliente ($filter);
-// el plazo de cada película se busca con $lookup a store (la copia) y a film.
-// $dateDiff en días cuenta días de calendario, igual que
+// PASO 2. READ: ¿puede arrendar? Es la misma regla de FN_PUEDE_ARRENDAR:
+// no arrienda un cliente inactivo ni uno con una copia vencida en casa.
+// Las copias sin devolver salen del propio cliente con $filter, y el plazo de
+// cada película se busca con $lookup en store (la copia) y en film.
+// $dateDiff en días cuenta días de calendario, como
 // TRUNC(fecha de corte) - TRUNC(RENTAL_DATE) en Oracle.
 // ---------------------------------------------------------------------
 titulo('PASO 2. READ: ¿puede arrendar?');
@@ -111,10 +110,10 @@ printjson(puedeArrendar(CLIENTE_ATRASO));
 
 
 // ---------------------------------------------------------------------
-// PASO 3. READ: recomendación según la categoría que más ve el cliente
-// 3a. Películas que ya vio: sus inventoryId (embebidos en customer) se
-//     traducen a filmId con las copias de store.
-// 3b. Categoría favorita: agrupa esas películas por film.category.
+// PASO 3. READ: recomendamos según la categoría que más ve el cliente.
+// 3a. Las películas que ya vio: los inventoryId de sus arriendos se pasan a
+//     filmId con las copias de store.
+// 3b. Su categoría favorita: agrupamos esas películas por film.category.
 // ---------------------------------------------------------------------
 titulo('PASO 3. READ: categoría favorita del cliente');
 const copiasVistas = db.customer.distinct('rentals.inventoryId', { customerId: CLIENTE });
@@ -137,11 +136,11 @@ print('Películas distintas que ya vio: ' + vistas.length + ' | categoría favor
 
 
 // ---------------------------------------------------------------------
-// PASO 4. READ: copias disponibles en la tienda de películas que no ha visto
-// Una copia está disponible si ningún cliente la tiene sin devolver.
-// 4a. Copias fuera: arriendos embebidos con returnDate null (183 en total).
-// 4b. Películas de la categoría favorita, no vistas, con copia libre en la
-//     tienda 1: $lookup con pipeline sobre store.inventories.
+// PASO 4. READ: copias libres en la tienda de películas que todavía no ha visto.
+// Una copia está libre si ningún cliente la tiene sin devolver.
+// 4a. Las copias fuera: arriendos con returnDate null (son 183).
+// 4b. Películas de su categoría favorita, que no ha visto y con copia libre en
+//     la tienda 1, con un $lookup con pipeline sobre store.inventories.
 // ---------------------------------------------------------------------
 titulo('PASO 4. READ: copias disponibles en la tienda ' + TIENDA);
 const fuera = db.customer.aggregate([
@@ -176,12 +175,11 @@ print('El cliente elige ' + elegida.title + ', copia ' + elegida.copia);
 
 
 // ---------------------------------------------------------------------
-// PASO 5. CREATE: registrar el arriendo con su pago
-// El arriendo se agrega dentro del cliente con $push y el pago va dentro
-// del arriendo: en Oracle son dos INSERT (RENTAL y PAYMENT) y aquí es una
-// sola escritura atómica sobre un documento.
-// Los ID siguen al mayor existente (en Oracle: MAX(RENTAL_ID) + 1 y
-// SEQ_PAYMENT_ID). El filtro rentalId $ne evita registrarlo dos veces.
+// PASO 5. CREATE: registramos el arriendo con su pago.
+// El arriendo entra al cliente con $push y lleva el pago adentro. En Oracle
+// serían dos INSERT (RENTAL y PAYMENT); aquí es una sola escritura atómica.
+// Los ID siguen al mayor que existe, como MAX(RENTAL_ID) + 1 y SEQ_PAYMENT_ID
+// en Oracle. El filtro rentalId $ne evita registrarlo dos veces.
 // ---------------------------------------------------------------------
 titulo('PASO 5. CREATE: nuevo arriendo y su pago');
 const maxIds = db.customer.aggregate([
@@ -213,13 +211,13 @@ printjson(db.customer.aggregate([
 
 
 // ---------------------------------------------------------------------
-// PASO 6. UPDATE: el cliente devuelve 2 días tarde
-// 6a. READ: días de atraso por calendario con $dateDiff.
-// 6b. Multa con tope: 1 USD por día, nunca más que el costo de la copia
-//     (la misma regla de FN_MULTA_CON_TOPE).
-// 6c. UPDATE con arrayFilters: cambia solo ese arriendo dentro del arreglo,
-//     la fecha de devolución y el monto del pago en la misma operación
-//     (en Oracle: UPDATE de RENTAL que dispara TRG_TOPE_MULTA_DEVOLUCION).
+// PASO 6. UPDATE: el cliente devuelve 2 días tarde.
+// 6a. READ: los días de atraso por calendario, con $dateDiff.
+// 6b. La multa: 1 USD por día y nunca más que el costo de la copia, la misma
+//     regla de FN_MULTA_CON_TOPE.
+// 6c. UPDATE con arrayFilters: toca solo ese arriendo dentro del arreglo y
+//     cambia en la misma operación la fecha de devolución y el monto del pago.
+//     En Oracle es el UPDATE de RENTAL que dispara TRG_TOPE_MULTA_DEVOLUCION.
 // ---------------------------------------------------------------------
 titulo('PASO 6. UPDATE: devolución tarde y multa con tope');
 const fechaDevolucion = new Date(fechaArriendo.getTime() + (elegida.rentalDuration + 2) * 24 * 60 * 60 * 1000);
@@ -251,11 +249,11 @@ printjson(db.customer.aggregate([
 
 // ---------------------------------------------------------------------
 // PASO 7. DELETE
-// 7a. Borrado protegido: un cliente con historial no se borra. El filtro
-//     exige rentals vacío, así que deleteOne no encuentra al cliente y no
-//     borra nada (en Oracle lo impide TRG_BLOQUEA_BORRADO_RENTAL y la FK).
-// 7b. Anulación del arriendo de prueba: $pull quita ese elemento del
-//     arreglo y la base vuelve a su estado original.
+// 7a. Un cliente con historial no se borra. El filtro pide rentals vacío, así
+//     que deleteOne no encuentra a MARY SMITH y no borra nada. En Oracle lo
+//     impiden la FK y TRG_BLOQUEA_BORRADO_RENTAL.
+// 7b. $pull saca el arriendo de prueba del arreglo y la base vuelve a como
+//     estaba.
 // ---------------------------------------------------------------------
 titulo('PASO 7. DELETE: borrado protegido y anulación del arriendo de prueba');
 printjson(db.customer.deleteOne({ customerId: CLIENTE, rentals: { $size: 0 } }));
@@ -263,7 +261,7 @@ printjson(db.customer.updateOne({ customerId: CLIENTE }, { $pull: { rentals: { r
 
 
 // ---------------------------------------------------------------------
-// PASO 8. READ: verificación final
+// PASO 8. READ: comprobamos que todo quedó como al principio
 // ---------------------------------------------------------------------
 titulo('PASO 8. READ: la base queda como estaba');
 printjson(db.customer.findOne(

@@ -5,16 +5,15 @@ PROMPT Bloques anónimos de análisis: tipos compuestos, cursores y excepciones
 BLOQUE 1. DIAGNÓSTICO DE PAGOS SIN ARRIENDO
 ================================================================================
 ¿A qué problema responde?
-    Todo pago debería corresponder a un arriendo, pero PAYMENT.RENTAL_ID acepta
-    nulos. Medimos cuánto dinero entró sin que se sepa de qué película viene.
+    PAYMENT.RENTAL_ID acepta nulos, así que puede entrar un pago que no dice a
+    qué arriendo corresponde. Queremos saber cuántos hay y cuánta plata suman.
 ¿Qué dicen los datos?
-    16.049 pagos, de los cuales 5 no tienen RENTAL_ID (H1). Es un comportamiento
-    atípico: 5 de 16.049.
+    Son 5 de 16.049 pagos (H1). Pocos, pero no deberían existir.
 Supuestos:
-    Solo lectura. Los dos SELECT INTO usan COUNT y NVL(SUM), que siempre devuelven
-    una fila, por eso el bloque no necesita sección EXCEPTION.
-Propuesta que se desprende:
-    TRG_VALIDA_PAGO_RENTAL rechaza todo pago nuevo sin arriendo.
+    El bloque solo lee. Los dos SELECT INTO usan COUNT y NVL(SUM), que siempre
+    devuelven una fila, así que no hace falta una sección EXCEPTION.
+Qué hicimos después:
+    TRG_VALIDA_PAGO_RENTAL rechaza cualquier pago nuevo que llegue sin arriendo.
 Hallazgo e indicador:
     H1, indicadores IE1.1.1 e IE1.3.1
 */
@@ -56,19 +55,20 @@ END;
 BLOQUE 2. RESPONSABILIDAD DE LOS CLIENTES POR TIENDA
 ================================================================================
 ¿A qué problema responde?
-    ¿Qué tan responsables son los clientes de cada tienda al devolver? Sin esta
-    cifra no hay forma de premiar al cliente puntual ni de saber dónde actuar.
+    Queremos saber qué tan puntuales son los clientes de cada tienda. Sin ese
+    dato no se puede premiar al que devuelve a tiempo ni saber dónde actuar.
 ¿Qué dicen los datos?
-    De las 15.861 devoluciones, el 45,8% llega tarde (H3). Las dos tiendas se
-    comportan casi igual, así que el problema es de política, no de una sucursal.
+    De 15.861 devoluciones, el 45,8% llegó tarde (H3). Las dos tiendas dan casi
+    lo mismo, así que el problema está en la política y no en una sucursal.
 Supuestos:
-    La fecha de corte la entrega FN_FECHA_CORTE (14/02/2006 15:16:03), la misma
-    que usan todos los objetos del proyecto.
-    Los días se cuentan como Sakila, por días de calendario:
+    Usamos la fecha de corte de FN_FECHA_CORTE (14/02/2006 15:16:03), la misma
+    de todos los objetos del proyecto.
+    Contamos días de calendario, igual que Sakila al cobrar:
     TRUNC(fecha final) - TRUNC(RENTAL_DATE). Con esa regla calzan los cobros.
-    Un arriendo sin devolver no es tarde ni a tiempo: se cuenta aparte.
-Propuesta que se desprende:
-    Clasificar a los clientes con medallas en vez de solo multarlos
+    Un arriendo que sigue sin devolver no cuenta como tarde ni como a tiempo;
+    va en su propio contador.
+Qué hicimos después:
+    Clasificar a los clientes con medallas, además de multarlos
     (PKG_RESPONSABILIDAD_CLIENTE y la tabla CLIENTE_MEDALLA).
 Hallazgo e indicador:
     H3, indicadores IE1.1.1, IE1.2.1 e IE1.3.1
@@ -168,7 +168,8 @@ BEGIN
                 V_RESUMEN_TIENDA.ENTREGA_TARDIA := V_RESUMEN_TIENDA.ENTREGA_TARDIA + 1;
             END IF;
 
-            -- Subconjuntos de las devueltas: el mismo día y más del doble del plazo
+            -- Entre las devueltas, contamos aparte las del mismo día y las que
+            -- pasaron el doble del plazo
             IF V_CLIENTE.RETURN_DATE IS NOT NULL THEN
                 IF V_CLIENTE.DIAS_TRANSCURRIDOS = 0 THEN
                     V_RESUMEN_TIENDA.ENTREGA_MISMO_DIA := V_RESUMEN_TIENDA.ENTREGA_MISMO_DIA + 1;
@@ -229,23 +230,24 @@ END;
 BLOQUE 3. COPIAS FUERA DE TIENDA Y RIESGO DE LA MULTA SIN TOPE
 ================================================================================
 ¿A qué problema responde?
-    Sakila cobra 1 USD por día de atraso sin límite y nunca factura la copia
-    perdida, aunque FILM.REPLACEMENT_COST existe. Pasado cierto punto la multa
-    supera lo que vale la copia y al cliente le conviene quedársela. El bloque
-    clasifica cada copia fuera de tienda según su atraso y detecta ese punto.
+    Sakila cobra 1 USD por día de atraso, sin límite, y nunca cobra la copia
+    perdida aunque FILM.REPLACEMENT_COST existe. Llega un punto en que la multa
+    vale más que la película y al cliente le sale más barato quedársela. El
+    bloque ordena las copias que están fuera según su atraso y marca ese punto.
 ¿Qué dicen los datos?
     Al corte hay 183 copias fuera. 182 se arrendaron el último día del dataset y
-    siguen en plazo; solo 1 está vencida: una copia de ACADEMY DINOSAUR con 171
-    días de atraso, cuya multa (171 USD) ya es 8 veces su costo (20,99 USD) (H9).
-    El riesgo no es el volumen de hoy: es que la política no tiene techo.
+    siguen en plazo. Solo una está vencida: una copia de ACADEMY DINOSAUR con 171
+    días de atraso, que debe 171 USD por una película de 20,99 (H9). Hoy es un
+    solo caso; lo preocupante es que la multa no tenga techo.
 Supuestos:
-    Fecha de corte de FN_FECHA_CORTE y días de calendario, igual que el bloque 2.
-    Una copia en plazo (atraso <= 0) no es fuga: es un arriendo vigente.
-    REPLACEMENT_COST es el valor del activo; la base no guarda el precio de compra.
-    Las 5 bandas y sus acciones son la política de cobranza propuesta.
-Propuesta que se desprende:
-    FN_MULTA_CON_TOPE y TRG_TOPE_MULTA_DEVOLUCION ponen el techo de la multa en
-    el costo de la copia.
+    Misma fecha de corte y mismo conteo de días que el bloque 2.
+    Una copia con atraso de 0 o menos sigue en plazo; no la contamos como perdida.
+    Tomamos REPLACEMENT_COST como valor de la copia, porque la base no guarda el
+    precio de compra.
+    Las 5 bandas y sus acciones son la política de cobranza que proponemos.
+Qué hicimos después:
+    FN_MULTA_CON_TOPE y TRG_TOPE_MULTA_DEVOLUCION dejan la multa con tope en el
+    costo de la copia.
 Hallazgo e indicador:
     H9, indicadores IE1.1.1, IE1.2.1 e IE1.3.1
 */
@@ -287,8 +289,8 @@ DECLARE
         CASOS_MULTA_ABSURDA NUMBER := 0    -- multa que ya supera el valor de la copia
     );
 
-    -- VARRAY: las 5 bandas de antigüedad de la política de cobranza.
-    -- Mover un umbral o cambiar una acción es editar un literal, no la lógica.
+    -- VARRAY: las 5 bandas de la política de cobranza. Para mover un umbral o
+    -- cambiar una acción basta con editar el literal; la lógica queda igual.
     TYPE T_UMBRAL IS VARRAY(5) OF NUMBER;
     TYPE T_BANDA  IS VARRAY(5) OF VARCHAR2(14);
     TYPE T_ACCION IS VARRAY(5) OF VARCHAR2(42);
@@ -324,9 +326,8 @@ DECLARE
         JOIN COUNTRY CO ON CO.COUNTRY_ID = CI.COUNTRY_ID
         ORDER BY ST.STORE_ID;
 
-    -- CURSOR CON PARÁMETRO: copias no devueltas de UNA tienda.
-    -- Se abre y se cierra una vez por cada vuelta del cursor externo: son los
-    -- dos loops trabajando en forma simultánea.
+    -- CURSOR CON PARÁMETRO: copias sin devolver de una tienda. Se abre una vez
+    -- por cada tienda del cursor externo, y así los dos loops trabajan a la vez.
     CURSOR C_FUGAS(P_STORE_ID STORE.STORE_ID%TYPE) IS
         SELECT R.RENTAL_ID,
                R.CUSTOMER_ID,
@@ -344,10 +345,10 @@ DECLARE
         ORDER BY DIAS_ATRASO DESC;
 
     -- EXCEPCIONES DEFINIDAS POR EL USUARIO
-    -- La multa acumulada ya supera el valor de la copia: no es un error técnico,
-    -- es el defecto de la política de cobro detectado automáticamente.
+    -- La multa ya pasó el valor de la copia. Para Oracle no hay error, pero para
+    -- el negocio es justo el defecto de la política de cobro.
     E_MULTA_SUPERA_VALOR EXCEPTION;
-    -- Una tienda sin copias fuera es una buena noticia, no una falla.
+    -- Una tienda sin copias fuera. Es buena noticia y la informamos aparte.
     E_TIENDA_SIN_FUGAS EXCEPTION;
 
     V_TIENDA      R_TIENDA;
@@ -375,8 +376,8 @@ BEGIN
         V_RES_TDA.PAIS      := V_TIENDA.PAIS;
 
         -- EXCEPCIONES PREDEFINIDAS: NO_DATA_FOUND y TOO_MANY_ROWS.
-        -- La dependencia circular STORE <-> STAFF puede dejar una tienda sin
-        -- gerente. El bloque anidado lo captura y el análisis sigue.
+        -- Por la dependencia circular STORE <-> STAFF una tienda podría quedar
+        -- sin gerente. El bloque anidado lo resuelve y seguimos con las demás.
         BEGIN
             SELECT S.FIRST_NAME || ' ' || S.LAST_NAME
             INTO V_RES_TDA.GERENTE
@@ -404,8 +405,8 @@ BEGIN
             V_RES_TDA.COPIAS_FUERA := V_RES_TDA.COPIAS_FUERA + 1;
             V_MULTA_COPIA := GREATEST(V_FUGA.DIAS_ATRASO, 0) * MULTA_DIARIA;
 
-            -- CLASIFICACIÓN CON VARRAY: el EXIT hace que las bandas sean
-            -- excluyentes, se detiene en el primer umbral que cubre el atraso.
+            -- CLASIFICACIÓN CON VARRAY: el EXIT corta en el primer umbral que
+            -- cubre el atraso, así cada copia cae en una sola banda.
             FOR I IN 1 .. V_UMBRAL.COUNT LOOP
                 IF V_FUGA.DIAS_ATRASO <= V_UMBRAL(I) THEN
                     V_CONTEO(I)  := V_CONTEO(I)  + 1;
@@ -427,9 +428,9 @@ BEGIN
                 END IF;
             END LOOP;
 
-            -- BLOQUE ANIDADO: conviven una excepción predefinida (ZERO_DIVIDE)
-            -- y una definida por el usuario (E_MULTA_SUPERA_VALOR). El recorrido
-            -- sigue con la siguiente copia en vez de abortar.
+            -- BLOQUE ANIDADO: aquí conviven una excepción de Oracle (ZERO_DIVIDE)
+            -- y una nuestra (E_MULTA_SUPERA_VALOR). Si salta alguna, pasamos a la
+            -- copia siguiente sin cortar el recorrido.
             BEGIN
                 V_RATIO := V_MULTA_COPIA / V_FUGA.REPLACEMENT_COST;
 
@@ -495,7 +496,7 @@ BEGIN
     DBMS_OUTPUT.PUT_LINE(' ');
     DBMS_OUTPUT.PUT_LINE('Bandas definidas: ' || V_UMBRAL.COUNT || ' | Capacidad del VARRAY: ' || V_UMBRAL.LIMIT);
 
-    -- RESUMEN EJECUTIVO
+    -- RESUMEN GLOBAL
     DBMS_OUTPUT.PUT_LINE(' ');
     DBMS_OUTPUT.PUT_LINE('================================================================');
     DBMS_OUTPUT.PUT_LINE(' RESUMEN GLOBAL');
@@ -509,7 +510,8 @@ BEGIN
     DBMS_OUTPUT.PUT_LINE('Sin tope, cada día extra aleja más al cliente de devolver la copia:');
     DBMS_OUTPUT.PUT_LINE('la política de cobro trabaja en contra de recuperar el activo.');
 EXCEPTION
-    -- RED DE SEGURIDAD DEL BLOQUE COMPLETO
+    -- RED DE SEGURIDAD: un error que no previmos llega aquí; cerramos los
+    -- cursores y lo informamos
     WHEN OTHERS THEN
         IF C_FUGAS%ISOPEN   THEN CLOSE C_FUGAS;   END IF;
         IF C_TIENDAS%ISOPEN THEN CLOSE C_TIENDAS; END IF;
